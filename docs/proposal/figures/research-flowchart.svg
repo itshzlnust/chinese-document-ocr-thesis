@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1980" viewBox="0 0 1600 1980" role="img" aria-labelledby="title desc">
+  <title id="title">LexiDoc DSRM research flowchart</title>
+  <desc id="desc">A detailed research flow from problem review and objectives through design, development, demonstration, paired OCR and translation evaluation, functional verification, results analysis, revision when needed, and thesis communication.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#64748b"/></marker>
+    <marker id="loopArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#7c3aed"/></marker>
+    <style>
+      text { font-family: Inter, "Segoe UI", Arial, sans-serif; }
+      .title { font-size: 31px; font-weight: 750; }
+      .subtitle { font-size: 15px; fill: #475569; }
+      .heading { font-size: 18px; font-weight: 750; }
+      .body { font-size: 14px; fill: #334155; }
+      .small { font-size: 12px; fill: #64748b; }
+      .box { fill: #fff; stroke: #cbd5e1; stroke-width: 1.6; }
+      .arrow { fill: none; stroke: #64748b; stroke-width: 2.4; marker-end: url(#arrow); }
+    </style>
+  </defs>
+  <rect width="1600" height="1980" rx="24" fill="#f8fafc"/>
+  <text x="64" y="60" class="title">Research Flowchart · LexiDoc DSRM Study</text>
+  <text x="64" y="89" class="subtitle">Operational sequence for building, demonstrating, and evaluating the prototype</text>
+
+  <rect x="650" y="120" width="300" height="68" rx="34" fill="#0f172a"/>
+  <text x="766" y="163" font-size="18" font-weight="700" fill="#fff">Start</text>
+  <path d="M800 188V216" class="arrow"/>
+
+  <rect x="450" y="228" width="700" height="128" rx="14" fill="#eff6ff" stroke="#60a5fa" stroke-width="1.8"/>
+  <text x="480" y="266" class="heading">1. Identify and motivate the problem</text>
+  <text x="480" y="299" class="body">Review project references and related work; define the Chinese-document</text>
+  <text x="480" y="323" class="body">reading, translation, and vocabulary-review problem and its scope.</text>
+  <path d="M800 356V384" class="arrow"/>
+
+  <rect x="450" y="396" width="700" height="150" rx="14" fill="#f5f3ff" stroke="#a78bfa" stroke-width="1.8"/>
+  <text x="480" y="434" class="heading">2. Define objectives and evaluation criteria</text>
+  <text x="480" y="468" class="body">Specify required document, OCR, translation, vocabulary, and SM2 functions.</text>
+  <text x="480" y="493" class="body">Select metrics, datasets, test cases, and any acceptance criteria in advance.</text>
+  <text x="480" y="520" class="small">Do not invent thresholds after observing the final test results.</text>
+  <path d="M800 546V574" class="arrow"/>
+
+  <rect x="450" y="586" width="700" height="210" rx="14" fill="#ecfeff" stroke="#22d3ee" stroke-width="1.8"/>
+  <text x="480" y="624" class="heading">3. Design and develop the LexiDoc artifact</text>
+  <text x="480" y="658" class="body">Design the interface, services, data flow, and evaluation logging.</text>
+  <text x="480" y="684" class="body">Integrate pretrained MonkeyOCRv2-B-Parsing and OPUS-MT zh-en / en-zh.</text>
+  <text x="480" y="710" class="body">Implement vocabulary-card persistence and the custom SM2 scheduler.</text>
+  <text x="480" y="753" class="small">Use fixed model/config versions; model retraining is outside this proposal scope.</text>
+  <path d="M800 796V824" class="arrow"/>
+
+  <rect x="450" y="836" width="700" height="156" rx="14" fill="#fff7ed" stroke="#fb923c" stroke-width="1.8"/>
+  <text x="480" y="874" class="heading">4. Demonstrate the artifact</text>
+  <text x="480" y="908" class="body">Run a scripted task: upload a page, inspect OCR/layout, select a term,</text>
+  <text x="480" y="933" class="body">translate it, save its source sentence, and grade it in review.</text>
+  <text x="480" y="966" class="small">Capture outputs and any observed failure before changing the implementation.</text>
+
+  <path d="M800 992V1020H420V1043" class="arrow"/>
+  <path d="M800 1020H1180V1043" class="arrow"/>
+
+  <rect x="90" y="1055" width="660" height="274" rx="16" fill="#fef2f2" stroke="#f87171" stroke-width="1.8"/>
+  <text x="122" y="1096" class="heading">5A. Evaluate OCR and translation quality</text>
+  <text x="122" y="1134" class="body">OCR: OmniDocBench images + annotated text</text>
+  <text x="122" y="1159" class="body">Compare recognized text in reading order; report CER.</text>
+  <text x="122" y="1195" class="body">Translation: FLORES-200 devtest parallel sentences</text>
+  <text x="122" y="1220" class="body">Compare each output with its reference; report BLEU.</text>
+  <text x="122" y="1256" class="small">Use official FLORES SentencePiece spBLEU for direct comparison.</text>
+  <text x="122" y="1280" class="small">If using custom character-token BLEU, label it separately.</text>
+
+  <rect x="850" y="1055" width="660" height="274" rx="16" fill="#f0fdf4" stroke="#86efac" stroke-width="1.8"/>
+  <text x="882" y="1096" class="heading">5B. Verify application behavior</text>
+  <text x="882" y="1134" class="body">Check upload, parsed text/layout, popup actions, and both</text>
+  <text x="882" y="1159" class="body">translation directions using a fixed functional checklist.</text>
+  <text x="882" y="1195" class="body">Check flashcard persistence and expected SM2 state changes.</text>
+  <text x="882" y="1231" class="small">Record passed/total cases and describe each failure.</text>
+  <text x="882" y="1260" class="small">Add learner usability testing only if approved in scope.</text>
+
+  <path d="M420 1329V1360H800V1380" class="arrow"/>
+  <path d="M1180 1329V1360H800" fill="none" stroke="#64748b" stroke-width="2.4"/>
+
+  <rect x="450" y="1392" width="700" height="128" rx="14" fill="#eef2ff" stroke="#818cf8" stroke-width="1.8"/>
+  <text x="480" y="1430" class="heading">Analyze results against the stated objectives</text>
+  <text x="480" y="1465" class="body">Summarize CER, BLEU/spBLEU, functional cases, scheduler checks,</text>
+  <text x="480" y="1490" class="body">model/data settings, limitations, and any required revisions.</text>
+  <path d="M800 1520V1550" class="arrow"/>
+
+  <path d="M800 1558L960 1630L800 1702L640 1630Z" fill="#fff" stroke="#64748b" stroke-width="1.8"/>
+  <text x="715" y="1624" class="heading">Requirements met?</text>
+  <text x="758" y="1651" class="small">Check evidence</text>
+
+  <path d="M800 1702V1740" class="arrow"/>
+  <text x="816" y="1728" class="small">Yes</text>
+  <rect x="450" y="1752" width="700" height="132" rx="14" fill="#0f172a"/>
+  <text x="480" y="1792" font-size="18" font-weight="700" fill="#fff">6. Communicate the final research</text>
+  <text x="480" y="1828" font-size="14" fill="#e2e8f0">Report the problem, artifact, design, evaluation, findings, and limitations</text>
+  <text x="480" y="1853" font-size="14" fill="#e2e8f0">in the thesis and presentation. Avoid claims not supported by the measures.</text>
+
+  <path d="M960 1630H1532V694H1140" fill="none" stroke="#7c3aed" stroke-width="2.5" stroke-dasharray="8 6" marker-end="url(#loopArrow)"/>
+  <rect x="1162" y="1580" width="356" height="35" rx="8" fill="#f8fafc"/>
+  <text x="1180" y="1603" class="small" fill="#6d28d9">No: revise artifact, then repeat affected checks</text>
+</svg>
