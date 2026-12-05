@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActiveTab } from '../types';
 import {
   BookOpen, Languages, Layers, CheckCircle2,
@@ -22,6 +22,37 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isCollapsed = false,
   onToggleCollapse,
 }) => {
+  const [backendOnline, setBackendOnline] = useState(false);
+  const [ocrModelLoaded, setOcrModelLoaded] = useState(false);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const refreshBackendStatus = async () => {
+      try {
+        const response = await fetch('http://127.0.0.1:8000/api/v1/health', {
+          signal: AbortSignal.timeout(1500),
+        });
+        if (!response.ok) throw new Error('Backend health check failed');
+        const health = await response.json();
+        if (!isMounted) return;
+        setBackendOnline(true);
+        setOcrModelLoaded(Boolean(health.model_loaded));
+      } catch {
+        if (!isMounted) return;
+        setBackendOnline(false);
+        setOcrModelLoaded(false);
+      }
+    };
+
+    void refreshBackendStatus();
+    const intervalId = window.setInterval(refreshBackendStatus, 15000);
+    return () => {
+      isMounted = false;
+      window.clearInterval(intervalId);
+    };
+  }, []);
+
   const menuItems = [
     {
       id: 'dashboard' as ActiveTab,
@@ -180,21 +211,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <div className="flex items-center justify-between text-slate-300 font-semibold text-[11px]">
               <span className="flex items-center space-x-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5 text-rose-500" />
-                <span>LexiDoc Engine</span>
+                <span>LexiDoc Prototype</span>
               </span>
-              <span className="text-emerald-400 text-[10px] flex items-center gap-1 font-mono">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                Active
+              <span className={backendOnline ? 'text-emerald-400 text-[10px] flex items-center gap-1 font-mono' : 'text-amber-300 text-[10px] flex items-center gap-1 font-mono'}>
+                <span className={backendOnline ? 'w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse' : 'w-1.5 h-1.5 rounded-full bg-amber-300'}></span>
+                {backendOnline ? 'API Online' : 'UI Ready'}
               </span>
             </div>
             <div className="text-[11px] text-slate-400">
               • OCR: <strong className="text-slate-200">MonkeyOCR v2</strong>
+              <span className={ocrModelLoaded ? 'text-emerald-400' : 'text-amber-300'}>
+                {ocrModelLoaded ? ' · Model loaded' : backendOnline ? ' · Model not loaded' : ' · Backend offline'}
+              </span>
             </div>
             <div className="text-[11px] text-slate-400">
               • NMT: <strong className="text-slate-200">OPUS-MT (zh ⇄ en)</strong>
+              <span className="text-slate-500"> · backend or cloud fallback</span>
             </div>
             <div className="text-[11px] text-slate-400">
-              • Memory: <strong className="text-slate-200">SuperMemo-2 (SM2)</strong>
+              • Memory: <strong className="text-slate-200">SM2 prototype</strong>
             </div>
           </div>
         )}

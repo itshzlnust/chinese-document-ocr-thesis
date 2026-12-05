@@ -2,7 +2,11 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { DocumentWordToken, HanziStrokeData } from '../types';
 import { DictionaryService } from '../services/dictionary';
 import { HanziVGService } from '../services/hanzivg';
-import { NMTTranslationService } from '../services/nmtTranslationService';
+import {
+  NMTTranslationService,
+  TranslationDirection,
+  TranslationResult,
+} from '../services/nmtTranslationService';
 import { getAccuratePinyin } from '../data/cc_cedict_sample';
 import {
   Volume2, Bookmark, BookmarkCheck, RotateCcw,
@@ -47,8 +51,13 @@ export const HoverPopup: React.FC<HoverPopupProps> = ({
   const [showNumbers, setShowNumbers] = useState(true);
   const [copied, setCopied] = useState(false);
   const [charIndex, setCharIndex] = useState(0);
-  const [nmtResult, setNmtResult] = useState<string | null>(null);
+  const [translationDirection, setTranslationDirection] = useState<TranslationDirection>(
+    isChinese(token.chinese) ? 'zh-en' : 'en-zh'
+  );
+  const [translationResponse, setTranslationResponse] = useState<TranslationResult | null>(null);
+  const [translationError, setTranslationError] = useState<string | null>(null);
   const [nmtLoading, setNmtLoading] = useState(false);
+  const [translateSourceSentence, setTranslateSourceSentence] = useState(false);
   const [activeDef, setActiveDef] = useState<string>(token.englishDef || token.indonesianDef || '');
   const popupRef = useRef<HTMLDivElement>(null);
 
@@ -90,17 +99,36 @@ export const HoverPopup: React.FC<HoverPopupProps> = ({
       ? token.radical
       : HanziVGService.getRadical(activeChar);
 
-  // Width calculation
-  const popupWidth = isChineseToken ? 420 : computeLatinPopupWidth(token.chinese);
+  // Keep the popup within narrow browser windows.
+  const idealPopupWidth = isChineseToken ? 420 : computeLatinPopupWidth(token.chinese);
+  const popupWidth = Math.min(idealPopupWidth, Math.max(240, window.innerWidth - 24));
+  const translationInput = translateSourceSentence
+    ? token.sourceSentence || token.chinese
+    : token.chinese;
+  const translationSource = translationDirection === 'zh-en' ? 'Chinese' : 'English';
+  const translationTarget = translationDirection === 'zh-en' ? 'English' : 'Chinese';
+  const grammarNotes = token.grammarNotes?.trim() || '';
+  const displayGrammarNotes =
+    grammarNotes && !grammarNotes.startsWith('Chinese character / term (')
+      ? grammarNotes
+      : 'No curated grammar note is available for this term yet. Check the examples and sentence context below.';
+  const plecoLookupUrl =
+    'plecoapi://x-callback-url/df?hw=' +
+    encodeURIComponent(token.chinese) +
+    '&py=' +
+    encodeURIComponent(displayPinyin);
 
-  // Reset state on token change & auto-enrich definition via NMT if needed
+  // Reset state on token change. Machine translation is only requested after the user clicks Translate.
   useEffect(() => {
     setSubTab('dictionary');
     setStrokeAnimKey((prev) => prev + 1);
     setIsPlayingStrokes(true);
     setCopied(false);
     setCharIndex(0);
-    setNmtResult(null);
+    setTranslationResponse(null);
+    setTranslationError(null);
+    setTranslationDirection(isChineseToken ? 'zh-en' : 'en-zh');
+    setTranslateSourceSentence(false);
 
     const rawDef = token.englishDef || token.indonesianDef || '';
     const isGeneric =
@@ -109,26 +137,30 @@ export const HoverPopup: React.FC<HoverPopupProps> = ({
       rawDef.startsWith('Definition of') ||
       rawDef.startsWith('Arti kosakata');
 
-    if (isChineseToken && isGeneric) {
-      setActiveDef('Resolving definition via neural translation...');
-      NMTTranslationService.translate(token.chinese, 'zh-en').then((res) => {
-        if (res && res.translated) {
-          setActiveDef(res.translated);
-        } else {
-          setActiveDef(rawDef);
-        }
-      });
-    } else {
-      setActiveDef(rawDef);
-    }
+    setActiveDef(
+      isChineseToken && isGeneric
+        ? 'No matching entry in the local dictionary. Use Translate to request a machine translation.'
+        : rawDef
+    );
   }, [token.id, token.chinese, token.englishDef, isChineseToken]);
 
   const handleNMTTranslate = useCallback(async () => {
+    setTranslationError(null);
+    setTranslationResponse(null);
     setNmtLoading(true);
-    const result = await NMTTranslationService.translate(token.chinese, 'zh-en');
-    setNmtResult(result.translated);
-    setNmtLoading(false);
-  }, [token.chinese]);
+    try {
+      const result = await NMTTranslationService.translate(translationInput, translationDirection);
+      if (!result.translated.trim()) {
+        setTranslationError('The translation service returned an empty result.');
+      } else {
+        setTranslationResponse(result);
+      }
+    } catch {
+      setTranslationError('Translation failed. Check the backend connection and try again.');
+    } finally {
+      setNmtLoading(false);
+    }
+  }, [translationDirection, translationInput]);
 
   // Replay strokes on character switch
   useEffect(() => {
@@ -137,12 +169,18 @@ export const HoverPopup: React.FC<HoverPopupProps> = ({
   }, [charIndex]);
 
   // Viewport clamp
-  const leftPx = Math.min(
-    Math.max(12, position.x - popupWidth / 2),
-    window.innerWidth - popupWidth - 12
+  const leftPx = Math.max(
+    12,
+    Math.min(position.x - popupWidth / 2, window.innerWidth - popupWidth - 12)
   );
   const estimatedHeight = isChineseToken ? 520 : 260;
-  const topPx = Math.min(position.y + 14, window.innerHeight - estimatedHeight - 12);
+  const availableHeight = Math.max(200, window.innerHeight - 24);
+  const popupHeight = Math.min(estimatedHeight, availableHeight);
+  const spaceBelow = window.innerHeight - position.y - 14 - 12;
+  const topPx =
+    spaceBelow >= popupHeight
+      ? position.y + 14
+      : Math.max(12, position.y - popupHeight - 14);
 
   const handlePlayAudio = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -156,10 +194,124 @@ export const HoverPopup: React.FC<HoverPopupProps> = ({
   };
 
   const handleCopyText = () => {
-    navigator.clipboard.writeText(token.chinese);
+    void navigator.clipboard.writeText(translationInput);
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };
+
+  const translationPanel = (
+    <div className="rounded-xl overflow-hidden border border-indigo-500/30 bg-slate-900/70">
+      <div className="px-3 py-2 space-y-2 bg-indigo-950/40 border-b border-indigo-500/20">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[9px] font-semibold text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
+            <Languages className="w-3 h-3 text-indigo-400" /> Translate selection
+          </span>
+          <button
+            onClick={handleNMTTranslate}
+            disabled={nmtLoading}
+            className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-semibold transition-all bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-200 border border-indigo-500/40 disabled:opacity-50"
+          >
+            {nmtLoading ? (
+              <>
+                <RefreshCw className="w-2.5 h-2.5 animate-spin" /> Translating...
+              </>
+            ) : (
+              <>
+                <Zap className="w-2.5 h-2.5" /> {translationResponse ? 'Translate again' : 'Translate'}
+              </>
+            )}
+          </button>
+        </div>
+        <div className="flex items-center gap-1">
+          {([
+            { value: 'zh-en', label: 'ZH → EN' },
+            { value: 'en-zh', label: 'EN → ZH' },
+          ] as { value: TranslationDirection; label: string }[]).map(({ value, label }) => (
+            <button
+              key={value}
+              onClick={() => {
+                setTranslationDirection(value);
+                setTranslationResponse(null);
+                setTranslationError(null);
+              }}
+              aria-pressed={translationDirection === value}
+              className={
+                translationDirection === value
+                  ? 'flex-1 px-2 py-1 rounded-md text-[10px] font-semibold bg-indigo-500/30 text-indigo-100 border border-indigo-400/40'
+                  : 'flex-1 px-2 py-1 rounded-md text-[10px] font-medium text-slate-400 border border-transparent hover:text-slate-200'
+              }
+            >
+              {label}
+            </button>
+          ))}
+          {token.sourceSentence && token.sourceSentence !== token.chinese && (
+            <label className="ml-auto flex items-center gap-1 text-[10px] text-slate-400 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={translateSourceSentence}
+                onChange={(event) => {
+                  setTranslateSourceSentence(event.target.checked);
+                  setTranslationResponse(null);
+                  setTranslationError(null);
+                }}
+                className="accent-indigo-500"
+              />
+              Full sentence
+            </label>
+          )}
+        </div>
+      </div>
+      <div className="px-3 py-2.5 space-y-2">
+        <p className="text-[10px] text-slate-500 break-words">
+          {translationSource} → {translationTarget}: <span className="text-slate-300">{translationInput}</span>
+        </p>
+        {translationError ? (
+          <p role="alert" className="text-xs text-rose-300 leading-relaxed">{translationError}</p>
+        ) : translationResponse ? (
+          <div className="space-y-1">
+            <p className="text-xs text-indigo-100 leading-relaxed font-medium break-words">
+              {translationResponse.translated}
+            </p>
+            <p className="text-[9px] text-slate-500">
+              {translationResponse.model}
+              {translationResponse.timeMs !== undefined ? ' · ' + translationResponse.timeMs + ' ms' : ''}
+            </p>
+          </div>
+        ) : (
+          <p className="text-[11px] text-slate-400 italic">
+            Translate the selected word or switch on Full sentence for its reader context.
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-800">
+          <button
+            onClick={handleCopyText}
+            className="px-2 py-1 rounded-md text-[10px] text-slate-300 bg-slate-800 hover:bg-slate-700"
+          >
+            {copied ? 'Copied' : 'Copy text'}
+          </button>
+          {isChineseToken && (
+            <a
+              href={plecoLookupUrl}
+              title="Open this term in Pleco if the app is installed"
+              className="px-2 py-1 rounded-md text-[10px] text-amber-200 bg-amber-500/10 border border-amber-500/20 hover:bg-amber-500/20"
+            >
+              Open in Pleco
+            </a>
+          )}
+          <a
+            href="https://papago.naver.com/"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Open Papago separately; paste the copied selection there"
+            className="px-2 py-1 rounded-md text-[10px] text-sky-200 bg-sky-500/10 border border-sky-500/20 hover:bg-sky-500/20"
+          >
+            Open Papago
+          </a>
+          <span className="ml-auto text-[9px] text-slate-500">External lookup is user initiated.</span>
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <div
@@ -169,6 +321,8 @@ export const HoverPopup: React.FC<HoverPopupProps> = ({
         left: `${leftPx}px`,
         top: `${topPx}px`,
         width: `${popupWidth}px`,
+        maxHeight: 'calc(100vh - 24px)',
+        overflowY: 'auto',
         background: 'rgba(10, 14, 28, 0.98)',
         backdropFilter: 'blur(24px)',
         WebkitBackdropFilter: 'blur(24px)',
@@ -236,13 +390,25 @@ export const HoverPopup: React.FC<HoverPopupProps> = ({
                 {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
               </button>
               <button
-                onClick={() => onToggleFlashcard({ ...token, pinyin: displayPinyin, radical: displayRadical, englishDef: activeDef })}
+                onClick={() => {
+                  if (!isSavedInFlashcard) {
+                    onToggleFlashcard({
+                      ...token,
+                      pinyin: displayPinyin,
+                      radical: displayRadical,
+                      englishDef: translationResponse?.translated || activeDef,
+                      sourceSentence: token.sourceSentence || token.chinese,
+                    });
+                  }
+                }}
+                disabled={isSavedInFlashcard}
                 className={`p-1.5 rounded-lg border transition-colors ${
                   isSavedInFlashcard
                     ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
                     : 'bg-slate-800/70 border-slate-700 text-slate-400 hover:text-amber-300'
                 }`}
-                title={isSavedInFlashcard ? 'Saved in Flashcards' : 'Save to Flashcards'}
+                title={isSavedInFlashcard ? 'Already in Flashcards' : 'Save to Flashcards'}
+                aria-label={isSavedInFlashcard ? 'Already in Flashcards' : 'Save to Flashcards'}
               >
                 {isSavedInFlashcard ? <BookmarkCheck className="w-3.5 h-3.5" /> : <Bookmark className="w-3.5 h-3.5" />}
               </button>
@@ -319,6 +485,7 @@ export const HoverPopup: React.FC<HoverPopupProps> = ({
               <span>W:{token.bbox.width.toFixed(1)}% H:{token.bbox.height.toFixed(1)}%</span>
             </div>
           )}
+          {translationPanel}
         </div>
       )}
 
@@ -381,42 +548,7 @@ export const HoverPopup: React.FC<HoverPopupProps> = ({
                   </div>
                 )}
 
-                {/* OPUS-MT Real-time Neural Translation */}
-                <div
-                  className="rounded-xl overflow-hidden border border-indigo-500/30 bg-slate-900/70"
-                >
-                  <div
-                    className="px-3 py-2 flex items-center justify-between bg-indigo-950/40 border-b border-indigo-500/20"
-                  >
-                    <span className="text-[9px] font-semibold text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
-                      <Languages className="w-3 h-3 text-indigo-400" /> OPUS-MT Neural Translation (ZH ➔ EN)
-                    </span>
-                    <button
-                      onClick={handleNMTTranslate}
-                      disabled={nmtLoading}
-                      className="flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[10px] font-semibold transition-all bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-200 border border-indigo-500/40"
-                    >
-                      {nmtLoading ? (
-                        <>
-                          <RefreshCw className="w-2.5 h-2.5 animate-spin" /> Translating...
-                        </>
-                      ) : (
-                        <>
-                          <Zap className="w-2.5 h-2.5" /> {nmtResult ? 'Re-translate' : 'Translate'}
-                        </>
-                      )}
-                    </button>
-                  </div>
-                  <div className="px-3 py-2.5">
-                    {nmtResult ? (
-                      <p className="text-xs text-indigo-100 leading-relaxed font-medium">{nmtResult}</p>
-                    ) : (
-                      <p className="text-[11px] text-slate-400 italic">
-                        Click "Translate" for real-time neural translation via OPUS-MT
-                      </p>
-                    )}
-                  </div>
-                </div>
+                {translationPanel}
               </div>
             )}
 
@@ -604,9 +736,19 @@ export const HoverPopup: React.FC<HoverPopupProps> = ({
                     <FileText className="w-3 h-3" /> Grammar & Syntactic Usage Notes
                   </span>
                   <p className="text-xs text-slate-200 leading-relaxed">
-                    {token.grammarNotes}
+                    {displayGrammarNotes}
                   </p>
                 </div>
+                {token.sourceSentence && token.sourceSentence !== token.chinese && (
+                  <div className="p-2.5 rounded-xl space-y-1 bg-slate-900/50 border border-slate-800/60">
+                    <span className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider">
+                      Source sentence
+                    </span>
+                    <p className="text-xs text-slate-300 leading-relaxed font-chinese">
+                      {token.sourceSentence}
+                    </p>
+                  </div>
+                )}
                 <div
                   className="p-2.5 rounded-xl space-y-1 bg-slate-900/50 border border-slate-800/60"
                 >

@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LexiDoc · Chapter 3 Low-Fidelity Wireframe</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #070b17;
+      --panel: #0e1527;
+      --panel-2: #121c30;
+      --panel-3: #18243a;
+      --line: #26344c;
+      --text: #edf2fa;
+      --muted: #98a6bc;
+      --dim: #65758e;
+      --rose: #f43f5e;
+      --rose-soft: #3a1728;
+      --amber: #fbbf24;
+      --green: #34d399;
+      --blue: #818cf8;
+      --shadow: 0 24px 70px rgba(0, 0, 0, .38);
+      font-family: Inter, "Segoe UI", "Microsoft YaHei", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; min-height: 100vh; background: var(--bg); color: var(--text); }
+    button, input { font: inherit; }
+    button { color: inherit; cursor: pointer; }
+    .app { display: grid; grid-template-columns: 246px minmax(0, 1fr); min-height: 100vh; }
+    .sidebar { padding: 20px 14px 16px; background: #0b1221; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 24px; }
+    .brand { display: flex; gap: 12px; align-items: center; padding: 2px 4px 19px; border-bottom: 1px solid var(--line); }
+    .brand-mark { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 14px; color: white; font-size: 22px; font-weight: 800; background: linear-gradient(140deg, #e11d48, #f59e0b); box-shadow: 0 10px 28px #be123c36; }
+    .brand h1 { margin: 0; font-size: 18px; letter-spacing: -.3px; }
+    .brand p { margin: 3px 0 0; color: var(--muted); font-size: 11px; }
+    .nav-label { padding: 0 11px; color: var(--dim); font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+    .nav { display: grid; gap: 7px; }
+    .nav button { width: 100%; display: flex; align-items: center; gap: 11px; padding: 11px; text-align: left; background: transparent; border: 1px solid transparent; border-radius: 12px; color: #acb8c9; }
+    .nav button:hover { background: #111b2d; color: white; }
+    .nav button[aria-current="page"] { color: white; background: #162238; border-color: #31415b; box-shadow: 0 8px 20px #0002; }
+    .nav-icon { width: 32px; height: 32px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 10px; background: #18243a; font-size: 15px; }
+    .nav button[aria-current="page"] .nav-icon { background: var(--rose); }
+    .nav-copy { min-width: 0; }
+    .nav-copy strong { display: block; font-size: 12px; font-weight: 650; white-space: nowrap; }
+    .nav-copy small { display: block; margin-top: 3px; color: var(--dim); font-size: 10px; white-space: nowrap; }
+    .sidebar-bottom { margin-top: auto; display: grid; gap: 10px; }
+    .backend-card { padding: 12px; border: 1px solid var(--line); border-radius: 13px; background: #080f1c; }
+    .backend-head { display: flex; align-items: center; justify-content: space-between; color: #d7e0ed; font-size: 11px; font-weight: 700; }
+    .status { display: inline-flex; gap: 6px; align-items: center; color: var(--amber); font-size: 9px; font-family: ui-monospace, monospace; }
+    .status i { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); }
+    .backend-card p { margin: 8px 0 0; color: var(--muted); font-size: 10px; line-height: 1.55; }
+    .workspace { min-width: 0; display: flex; flex-direction: column; }
+    .topbar { min-height: 70px; padding: 14px 28px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--line); background: #0b1220dd; }
+    .crumb { color: var(--muted); font-size: 11px; }
+    .crumb strong { color: var(--text); font-weight: 650; }
+    .top-actions { display: flex; align-items: center; gap: 10px; }
+    .top-pill { padding: 7px 10px; border: 1px solid var(--line); border-radius: 999px; color: #c2ccda; background: #111b2d; font-size: 10px; }
+    .avatar { width: 31px; height: 31px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: linear-gradient(145deg, #7c3aed, #e11d48); font-weight: 700; font-size: 11px; }
+    .content { width: min(1500px, 100%); margin: 0 auto; padding: 28px; }
+    .screen[hidden] { display: none !important; }
+    .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; margin-bottom: 22px; }
+    .eyebrow { color: var(--rose); font-size: 10px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
+    h2 { margin: 6px 0 0; font-size: clamp(22px, 2.4vw, 30px); letter-spacing: -.6px; }
+    .page-head p { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 13px; border: 1px solid var(--line); border-radius: 10px; color: #dce5f0; background: #141f32; font-size: 11px; font-weight: 650; text-decoration: none; }
+    .button:hover { background: #1b2a41; border-color: #40516c; }
+    .button.primary { color: #fff; background: #e11d48; border-color: #fb7185; box-shadow: 0 8px 22px #e11d4822; }
+    .button.primary:hover { background: #f43f5e; }
+    .button.success { color: #bbf7d0; background: #073529; border-color: #166849; }
+    .button.small { padding: 7px 9px; font-size: 10px; }
+    .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px; }
+    .metric, .panel { border: 1px solid var(--line); border-radius: 15px; background: linear-gradient(150deg, #111b2d, #0d1525); box-shadow: 0 10px 30px #0002; }
+    .metric { padding: 17px; min-height: 105px; }
+    .metric-label { color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+    .metric-value { margin-top: 13px; display: flex; align-items: baseline; gap: 8px; font-size: 27px; font-weight: 750; }
+    .metric-note { color: var(--dim); font-size: 10px; font-weight: 500; }
+    .metric-icon { float: right; width: 31px; height: 31px; display: grid; place-items: center; border-radius: 10px; color: #fda4af; background: #3d172a; }
+    .dashboard-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(290px, .85fr); gap: 15px; margin-top: 17px; }
+    .panel { padding: 18px; }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+    .panel-head h3 { margin: 0; font-size: 13px; }
+    .panel-head span { color: var(--dim); font-size: 10px; }
+    .upload-zone { display: flex; align-items: center; gap: 14px; padding: 17px; border: 1px dashed #4d5b75; border-radius: 12px; background: #101b2c; }
+    .upload-icon { width: 43px; height: 43px; display: grid; place-items: center; border-radius: 13px; background: #34182a; color: #fb7185; font-size: 20px; }
+    .upload-copy { flex: 1; }
+    .upload-copy strong { display: block; font-size: 12px; }
+    .upload-copy small { display: block; margin-top: 5px; color: var(--muted); font-size: 10px; }
+    .doc-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 13px 0; border-bottom: 1px solid #1d2a3f; }
+    .doc-row:last-child { border-bottom: 0; padding-bottom: 1px; }
+    .doc-icon { width: 36px; height: 39px; display: grid; place-items: center; border-radius: 9px; color: #fda4af; background: #351729; font-size: 10px; font-weight: 800; }
+    .doc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 650; }
+    .doc-meta { margin-top: 5px; color: var(--dim); font-size: 9px; }
+    .tag { display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border: 1px solid #1a624b; border-radius: 999px; color: #6ee7b7; background: #0a2a22; font-size: 9px; white-space: nowrap; }
+    .tag i { width: 5px; height: 5px; border-radius: 50%; background: var(--green); }
+    .quick-list { display: grid; gap: 9px; }
+    .quick-action { display: flex; align-items: center; gap: 11px; padding: 12px; border: 1px solid var(--line); border-radius: 11px; color: #e3eaf3; background: #111b2c; text-align: left; }
+    .quick-action:hover { border-color: #53647e; background: #17243a; }
+    .quick-action b { display: block; font-size: 11px; }
+    .quick-action small { display: block; margin-top: 4px; color: var(--muted); font-size: 9px; }
+    .quick-symbol { width: 29px; height: 29px; display: grid; place-items: center; border-radius: 9px; background: #3b192c; color: #fda4af; }
+    .reader-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: -4px 0 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #0e1728; }
+    .reader-toolbar-left, .toolbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .reader-toolbar small { color: var(--muted); font-size: 10px; }
+    .reader-grid { position: relative; display: grid; grid-template-columns: minmax(0, 1.03fr) minmax(350px, .97fr); gap: 14px; min-height: 590px; }
+    .reader-pane { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 15px; background: #0d1525; }
+    .pane-title { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; color: #dce6f2; font-size: 11px; font-weight: 700; }
+    .pane-title small { color: var(--dim); font-size: 9px; font-weight: 500; }
+    .document-sheet { width: min(100%, 510px); min-height: 530px; margin: auto; padding: 34px 37px; border-radius: 4px; color: #1e293b; background: #faf9f6; box-shadow: 0 15px 36px #0005; font-family: "Noto Serif CJK SC", "Microsoft YaHei", serif; }
+    .sheet-kicker { color: #9b2c45; font-family: Inter, sans-serif; font-size: 8px; letter-spacing: .13em; text-transform: uppercase; }
+    .document-sheet h3 { margin: 21px 0 14px; font-size: 22px; text-align: center; }
+    .sheet-subtitle { margin-bottom: 24px; color: #64748b; text-align: center; font-family: Inter, sans-serif; font-size: 10px; }
+    .sheet-rule { height: 1px; margin: 16px 0; background: #cbd5e1; }
+    .document-sheet p { color: #334155; font-size: 13px; line-height: 2.1; text-align: justify; }
+    .selected-term { padding: 1px 4px; border: 1px solid #e11d48; border-radius: 4px; color: #9f1239; background: #ffe4e6; box-shadow: 0 0 0 3px #fb71851a; }
+    .bbox { position: relative; }
+    .bbox::after { content: ""; position: absolute; left: -4px; right: -4px; top: -2px; bottom: -2px; border: 1px solid #fb7185; border-radius: 3px; pointer-events: none; }
+    .document-sheet .sheet-foot { margin-top: 37px; color: #94a3b8; font-family: Inter, sans-serif; font-size: 8px; text-align: center; }
+    .reading-block { padding: 12px; border: 1px solid transparent; border-radius: 11px; }
+    .reading-block + .reading-block { margin-top: 7px; }
+    .reading-block.selected { border-color: #8c314a; background: #2a1725; }
+    .reading-block p { margin: 0; color: #e4eaf2; font-size: 13px; line-height: 1.85; }
+    .reading-block small { display: block; margin-top: 7px; color: #7e8da3; font-size: 9px; }
+    .reader-overlay { position: absolute; z-index: 2; top: -12px; left: 50%; width: min(360px, 48%); padding: 12px; border: 1px solid #783145; border-radius: 15px; background: rgba(10, 15, 28, .97); box-shadow: var(--shadow); backdrop-filter: blur(14px); }
+    .lookup-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; padding-bottom: 11px; border-bottom: 1px solid var(--line); }
+    .lookup-word { display: flex; align-items: center; gap: 11px; }
+    .hanzi-badge { width: 48px; height: 48px; display: grid; place-items: center; border: 1px solid #864155; border-radius: 12px; color: white; background: #271724; font-family: "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; font-size: 25px; font-weight: 700; }
+    .lookup-word h4 { margin: 0; color: #fda4af; font-size: 13px; }
+    .lookup-word small { display: block; margin-top: 5px; color: #cbd5e1; font-size: 9px; }
+    .close-mini { border: 0; color: #8290a4; background: transparent; font-size: 17px; }
+    .lookup-tabs { display: flex; gap: 5px; margin: 11px 0; padding: 3px; border-radius: 9px; background: #080f1c; }
+    .lookup-tabs span { flex: 1; padding: 7px 3px; border-radius: 7px; color: #91a0b6; text-align: center; font-size: 9px; }
+    .lookup-tabs span.active { color: #fecdd3; background: #591e35; }
+    .lookup-card { margin-top: 9px; padding: 11px; border: 1px solid #28364c; border-radius: 10px; background: #101a2b; }
+    .lookup-card h5 { margin: 0 0 7px; color: #fda4af; font-size: 9px; letter-spacing: .06em; text-transform: uppercase; }
+    .lookup-card p { margin: 0; color: #e2e8f0; font-size: 10px; line-height: 1.6; }
+    .translation-box { border-color: #38418b; background: #11152b; }
+    .direction { display: flex; gap: 5px; margin-bottom: 8px; }
+    .direction button { flex: 1; padding: 6px; border: 1px solid #343f8b; border-radius: 7px; color: #c7d2fe; background: #1a2047; font-size: 9px; }
+    .direction button.active { color: white; background: #4338ca; }
+    .tool-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+    .tool-links a, .tool-links button { padding: 6px 8px; border: 1px solid #38445a; border-radius: 7px; color: #dce5f0; background: #172338; text-decoration: none; font-size: 9px; }
+    .tool-links a:hover, .tool-links button:hover { background: #25344d; }
+    .tool-note { color: #718097; font-size: 8px; }
+    .save-flash { width: 100%; margin-top: 10px; }
+    .section-card { padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: #0e1728; }
+    .filters { display: flex; gap: 8px; flex-wrap: wrap; }
+    .search { min-width: 240px; flex: 1; padding: 9px 12px; border: 1px solid var(--line); border-radius: 9px; outline: none; color: var(--text); background: #0a1220; font-size: 10px; }
+    .filters button { padding: 8px 11px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); background: #111b2d; font-size: 9px; }
+    .filters button.active { color: #fed7aa; border-color: #8e5c12; background: #382712; }
+    .flashcard-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; margin-top: 14px; }
+    .flashcard { min-height: 182px; padding: 15px; border: 1px solid var(--line); border-radius: 13px; background: linear-gradient(145deg, #121d31, #0c1423); }
+    .flashcard-top { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+    .flashcard-term { color: #fff; font-family: "Microsoft YaHei", sans-serif; font-size: 24px; font-weight: 700; }
+    .flashcard-pinyin { margin-top: 4px; color: #fbbf24; font-size: 10px; }
+    .due { padding: 4px 7px; border-radius: 999px; color: #fda4af; background: #39182b; font-size: 8px; }
+    .flashcard hr { border: 0; border-top: 1px solid var(--line); margin: 13px 0; }
+    .flashcard label { color: var(--dim); font-size: 8px; letter-spacing: .08em; text-transform: uppercase; }
+    .flashcard p { margin: 6px 0 0; color: #cbd5e1; font-size: 10px; line-height: 1.55; }
+    .flashcard-foot { display: flex; justify-content: space-between; margin-top: 13px; color: var(--dim); font-family: ui-monospace, monospace; font-size: 8px; }
+    .review-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 15px; align-items: stretch; }
+    .review-main { min-height: 540px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 25px; text-align: center; }
+    .review-progress { width: min(500px, 100%); display: flex; justify-content: space-between; color: var(--muted); font-size: 10px; }
+    .progress-track { width: min(500px, 100%); height: 5px; margin: 12px 0 24px; border-radius: 99px; background: #26344c; overflow: hidden; }
+    .progress-track i { display: block; width: 38%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #e11d48, #fb7185); }
+    .review-card { width: min(520px, 100%); min-height: 290px; display: grid; place-content: center; gap: 13px; padding: 30px; border: 1px solid #3d4a63; border-radius: 20px; background: radial-gradient(circle at 50% 0%, #1c2a42, #101827 68%); box-shadow: var(--shadow); }
+    .review-card .term { font-family: "Microsoft YaHei", sans-serif; font-size: 48px; font-weight: 750; }
+    .review-card .hint { color: var(--muted); font-size: 11px; }
+    .review-card .answer { display: none; padding-top: 14px; border-top: 1px solid var(--line); color: #dbeafe; font-size: 13px; line-height: 1.8; }
+    .review-card.revealed .answer { display: block; }
+    .grade-row { width: min(520px, 100%); display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 16px; }
+    .grade-row button { padding: 11px 6px; border: 1px solid var(--line); border-radius: 10px; background: #141e30; font-size: 10px; font-weight: 700; }
+    .grade-row button:disabled { opacity: .4; cursor: not-allowed; }
+    .grade-row button[data-grade="1"] { color: #fca5a5; }
+    .grade-row button[data-grade="3"] { color: #fcd34d; }
+    .grade-row button[data-grade="4"] { color: #93c5fd; }
+    .grade-row button[data-grade="5"] { color: #86efac; }
+    .grade-row small { display: block; margin-top: 4px; color: #718097; font-size: 8px; font-weight: 500; }
+    .review-side h3 { margin: 0 0 12px; font-size: 12px; }
+    .review-side p { color: var(--muted); font-size: 10px; line-height: 1.7; }
+    .schedule-row { display: flex; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid var(--line); color: #cbd5e1; font-size: 10px; }
+    .schedule-row strong { color: #fcd34d; font-family: ui-monospace, monospace; }
+    .notice { min-height: 16px; margin: 8px 0 0; color: var(--green); font-size: 9px; }
+    .mockup-footer { padding: 0 28px 18px; color: #596981; font-size: 9px; }
+    @media (max-width: 1100px) {
+      .app { grid-template-columns: 78px minmax(0, 1fr); }
+      .sidebar { padding-inline: 9px; }
+      .brand { justify-content: center; padding-inline: 0; }
+      .brand > div:last-child, .nav-label, .nav-copy, .backend-card { display: none; }
+      .nav button { justify-content: center; padding: 10px 5px; }
+      .nav-icon { width: 40px; height: 40px; }
+      .sidebar-bottom { align-items: center; }
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .reader-grid { grid-template-columns: minmax(0, 1fr); }
+      .reader-overlay { position: static; width: auto; grid-row: 2; }
+      .flashcard-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 720px) {
+      .content { padding: 19px 14px; }
+      .topbar { padding-inline: 15px; }
+      .top-pill { display: none; }
+      .dashboard-grid, .review-layout { grid-template-columns: minmax(0, 1fr); }
+      .metrics { gap: 8px; }
+      .metric { padding: 12px; min-height: 91px; }
+      .metric-value { font-size: 22px; }
+      .page-head { align-items: flex-start; flex-direction: column; }
+      .upload-zone { align-items: flex-start; flex-wrap: wrap; }
+      .doc-row { grid-template-columns: 34px minmax(0, 1fr) auto; }
+      .doc-row .tag { grid-column: 2; width: max-content; }
+      .flashcard-grid { grid-template-columns: minmax(0, 1fr); }
+      .document-sheet { padding: 25px 20px; }
+      .grade-row { grid-template-columns: repeat(2, 1fr); }
+    }
+    /* Low-fidelity wireframe treatment: keep the layout and labels, remove visual polish. */
+    :root {
+      color-scheme: light;
+      --bg: #f4f4f4;
+      --panel: #fff;
+      --panel-2: #f5f5f5;
+      --panel-3: #e9e9e9;
+      --line: #777;
+      --text: #222;
+      --muted: #555;
+      --dim: #777;
+      --rose: #444;
+      --rose-soft: #eee;
+      --amber: #555;
+      --green: #444;
+      --blue: #555;
+      --shadow: none;
+    }
+    body { background: #f4f4f4; color: #222; filter: grayscale(1); }
+    *, *::before, *::after { box-shadow: none !important; border-radius: 0 !important; }
+    .app, .workspace { background: #f4f4f4; }
+    .sidebar { background: #e8e8e8; border-color: #777; }
+    .topbar, .backend-card, .panel, .metric, .reader-toolbar, .reader-pane,
+    .section-card, .quick-action, .lookup-card, .flashcard, .review-main,
+    .review-side, .review-card, .tool-links a, .tool-links button,
+    .filters button, .grade-row button, .top-pill, .search {
+      color: #222;
+      background: #fff;
+      border-color: #777;
+    }
+    .brand-mark, .nav-icon, .metric-icon, .doc-icon, .quick-symbol, .avatar,
+    .upload-icon, .hanzi-badge { color: #222; background: #ddd; border: 1px solid #777; }
+    .brand-mark, .avatar { background-image: none; }
+    .nav button { color: #222; }
+    .nav button:hover, .nav button[aria-current="page"] { color: #111; background: #ddd; border-color: #777; }
+    .nav button[aria-current="page"] .nav-icon { background: #ddd; }
+    .button, .button.primary, .button.success, .tag, .due, .tool-links a,
+    .tool-links button, .direction button, .filters button, .filters button.active {
+      color: #222;
+      background: #fff;
+      border-color: #777;
+    }
+    .button.primary, .button.success, .direction button.active, .filters button.active { background: #ddd; }
+    .upload-zone { background: #fafafa; border-color: #777; }
+    .document-sheet { color: #222; background: #fff; border: 1px solid #777; }
+    .document-sheet p, .reading-block p, .lookup-card p, .flashcard p,
+    .review-card .answer { color: #333; }
+    .selected-term { color: #111; background: #ddd; border-color: #555; }
+    .bbox::after { border-color: #777; }
+    .reading-block.selected { background: #eee; border-color: #777; }
+    .reader-overlay { color: #222; background: #fff; border-color: #777; }
+    .lookup-tabs { background: #eee; }
+    .lookup-tabs span, .lookup-tabs span.active { color: #222; background: #ddd; }
+    .lookup-word h4, .lookup-card h5, .metric-label, .eyebrow,
+    .flashcard-term, .flashcard-pinyin, .schedule-row strong { color: #333; }
+    .translation-box { background: #fafafa; border-color: #777; }
+    .direction button.active { color: #111; }
+    .flashcard, .review-card { background: #fff; }
+    .progress-track { background: #ddd; }
+    .progress-track i { background: #888; }
+    .grade-row button[data-grade] { color: #222; }
+    .notice { color: #444; }
+    .doc-meta { display: block; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">文</div>
+        <div><h1>LexiDoc</h1><p>Chinese-English Learning Space</p></div>
+      </div>
+      <div class="nav-label">Workspace</div>
+      <nav class="nav" aria-label="Prototype views">
+        <button data-view="dashboard" aria-current="page"><span class="nav-icon">▦</span><span class="nav-copy"><strong>Dashboard &amp; Library</strong><small>Documents and progress</small></span></button>
+        <button data-view="reader"><span class="nav-icon">▤</span><span class="nav-copy"><strong>Split-Screen Reader</strong><small>OCR and vocabulary popup</small></span></button>
+        <button data-view="flashcards"><span class="nav-icon">▧</span><span class="nav-copy"><strong>Flashcard Deck</strong><small>Saved vocabulary</small></span></button>
+        <button data-view="review"><span class="nav-icon">↻</span><span class="nav-copy"><strong>Daily Review</strong><small>SM2 scheduling</small></span></button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="backend-card">
+          <div class="backend-head"><span>Prototype status</span><span class="status"><i></i> MOCKUP</span></div>
+          <p>Sample screen content only. Model calls and data persistence are not active in this mockup.</p>
+        </div>
+      </div>
+    </aside>
+    <main class="workspace">
+      <header class="topbar">
+        <div class="crumb">LexiDoc <span aria-hidden="true">/</span> <strong id="crumb-title">Dashboard &amp; Library</strong></div>
+        <div class="top-actions"><span class="top-pill">Low-fidelity wireframe</span><span class="top-pill">Sample content</span><span class="avatar">IA</span></div>
+      </header>
+      <div class="content">
+        <section class="screen" id="view-dashboard">
+          <div class="page-head">
+            <div><div class="eyebrow">Learning workspace</div><h2>Dashboard &amp; Document Library</h2><p>Pick up where you left off or add a document to your reading library.</p></div>
+            <button class="button primary" data-go="reader">＋ Upload document</button>
+          </div>
+          <div class="metrics">
+            <article class="metric"><span class="metric-icon">▤</span><div class="metric-label">Total documents</div><div class="metric-value">08 <span class="metric-note">in library</span></div></article>
+            <article class="metric"><span class="metric-icon">文</span><div class="metric-label">Vocabulary cards</div><div class="metric-value">42 <span class="metric-note">saved terms</span></div></article>
+            <article class="metric"><span class="metric-icon">↻</span><div class="metric-label">Due today</div><div class="metric-value">06 <span class="metric-note">ready to review</span></div></article>
+            <article class="metric"><span class="metric-icon">✓</span><div class="metric-label">Mastered</div><div class="metric-value">18 <span class="metric-note">stable recall</span></div></article>
+          </div>
+          <div class="dashboard-grid">
+            <section class="panel">
+              <div class="panel-head"><h3>Document library</h3><span>PDF · JPG · JPEG · PNG</span></div>
+              <div class="upload-zone">
+                <div class="upload-icon">↑</div>
+                <div class="upload-copy"><strong>Upload or drop a document here</strong><small>Supported formats · up to 20 MB · OCR status updates in the reader</small></div>
+                <button class="button small" data-go="reader">Choose file</button>
+              </div>
+              <div style="margin-top:10px">
+                <div class="doc-row"><span class="doc-icon">PDF</span><span><span class="doc-name">Chinese Document Example.pdf</span><span class="doc-meta">35 pages · opened today</span></span><span class="tag"><i></i> Completed</span><button class="button small" data-go="reader">Open</button></div>
+                <div class="doc-row"><span class="doc-icon">PDF</span><span><span class="doc-name">Academic Reading Practice.pdf</span><span class="doc-meta">12 pages · processed yesterday</span></span><span class="tag"><i></i> Completed</span><button class="button small" data-go="reader">Open</button></div>
+                <div class="doc-row"><span class="doc-icon">IMG</span><span><span class="doc-name">Classroom handout.jpg</span><span class="doc-meta">1 page · added 3 days ago</span></span><span class="tag"><i></i> Completed</span><button class="button small" data-go="reader">Open</button></div>
+              </div>
+            </section>
+            <section class="panel">
+              <div class="panel-head"><h3>Quick actions</h3><span>Continue learning</span></div>
+              <div class="quick-list">
+                <button class="quick-action" data-go="reader"><span class="quick-symbol">▤</span><span><b>Resume reading</b><small>Chinese Document Example · page 4</small></span></button>
+                <button class="quick-action" data-go="review"><span class="quick-symbol">↻</span><span><b>Start today’s review</b><small>6 flashcards are due</small></span></button>
+                <button class="quick-action" data-go="flashcards"><span class="quick-symbol">▧</span><span><b>Open vocabulary deck</b><small>Search, edit, or remove saved terms</small></span></button>
+              </div>
+              <div class="panel-head" style="margin:18px 0 8px"><h3>System modules</h3><span>Proposal stack</span></div>
+              <div class="schedule-row"><span>Document parsing</span><strong>MonkeyOCR v2</strong></div>
+              <div class="schedule-row"><span>Translation</span><strong>OPUS-MT</strong></div>
+              <div class="schedule-row"><span>Review schedule</span><strong>SM2</strong></div>
+            </section>
+          </div>
+        </section>
+
+        <section class="screen" id="view-reader" hidden>
+          <div class="page-head">
+            <div><div class="eyebrow">Document workspace</div><h2>Split-Screen Reader</h2><p>Keep the original page visible while selecting recognized text and reviewing its context.</p></div>
+            <div class="toolbar-right"><span class="tag"><i></i> OCR complete</span><button class="button small">‹ &nbsp; Library</button></div>
+          </div>
+          <div class="reader-toolbar">
+            <div class="reader-toolbar-left"><span class="top-pill">Chinese Document Example.pdf</span><small>Page 4 / 35</small><button class="button small">−</button><span class="top-pill">100%</span><button class="button small">＋</button><button class="button small">Fit page</button></div>
+            <div class="toolbar-right"><span class="top-pill">Reading order</span><span class="top-pill">Boxes on</span></div>
+          </div>
+          <div class="reader-grid">
+            <section class="reader-pane">
+              <div class="pane-title"><span>Original page</span><small>Page image · synchronized highlights</small></div>
+              <article class="document-sheet">
+                <div class="sheet-kicker">Chapter 2 · Learning Chinese</div>
+                <h3>在真实语境中学习汉语</h3>
+                <div class="sheet-subtitle">Reading and vocabulary in context</div>
+                <div class="sheet-rule"></div>
+                <p>阅读中文材料可以帮助学习者接触真实的语言环境。通过持续的<span class="selected-term bbox">学习</span>，学生能够逐渐理解新的词汇和句子结构。</p>
+                <p>数字化工具可以识别文档中的文字，并保留标题、段落和表格的顺序。学习者可以选择一个词语，查看拼音、释义和语法用法。</p>
+                <p>将生词保存到卡片后，系统会根据复习结果安排下次复习时间。较难记住的词语会更早出现，熟悉的词语则逐步延长间隔。</p>
+                <div class="sheet-rule"></div>
+                <p>本段示例展示了阅读、翻译和词汇复习之间的联系。</p>
+                <div class="sheet-foot">LexiDoc sample page · OCR highlight: selected word</div>
+              </article>
+            </section>
+            <section class="reader-pane">
+              <div class="pane-title"><span>Extracted text</span><small>3 blocks · 18 tokens</small></div>
+              <article class="reading-block selected"><p>阅读中文材料可以帮助学习者接触真实的语言环境。通过持续的<span style="color:#fda4af;font-weight:700">学习</span>，学生能够逐渐理解新的词汇和句子结构。</p><small>Paragraph 1 · selected term 学习</small></article>
+              <article class="reading-block"><p>数字化工具可以识别文档中的文字，并保留标题、段落和表格的顺序。学习者可以选择一个词语，查看拼音、释义和语法用法。</p><small>Paragraph 2 · 12 words</small></article>
+              <article class="reading-block"><p>将生词保存到卡片后，系统会根据复习结果安排下次复习时间。</p><small>Paragraph 3 · 8 words</small></article>
+            </section>
+            <aside class="reader-overlay" aria-label="Selected vocabulary popup">
+              <div class="lookup-head">
+                <div class="lookup-word"><span class="hanzi-badge">学习</span><span><h4>xuéxí</h4><small>HSK 2 · noun / verb</small></span></div>
+                <button class="close-mini" aria-label="Close popup">×</button>
+              </div>
+              <div class="lookup-tabs"><span class="active">Dictionary</span><span>Grammar</span><span>Examples</span></div>
+              <div class="lookup-card"><h5>CC-CEDICT · English definition</h5><p>to study; to learn; to imitate</p></div>
+              <div class="lookup-card"><h5>Grammar &amp; usage</h5><p>Verb. Commonly takes a subject or skill as its object: 学习汉语 (study Chinese). It can also appear as a noun meaning “study” or “learning.”</p></div>
+              <div class="lookup-card translation-box">
+                <h5>OPUS-MT translation</h5>
+                <div class="direction"><button class="active" data-direction="zh-en">ZH → EN</button><button data-direction="en-zh">EN → ZH</button></div>
+                <p id="translation-sample">Learn Chinese through authentic materials.</p>
+              </div>
+              <div class="tool-links"><button id="copy-term">Copy text</button><a href="plecoapi://x-callback-url/df?hw=%E5%AD%A6%E4%B9%A0" title="Open in Pleco if installed">Pleco ↗</a><a href="https://papago.naver.com/" target="_blank" rel="noopener noreferrer">Papago ↗</a></div>
+              <span class="tool-note">External tools open separately; copy the term before pasting into Papago.</span>
+              <button id="save-term" class="button primary save-flash">＋ Add to flashcards</button>
+              <p id="save-notice" class="notice" aria-live="polite"></p>
+            </aside>
+          </div>
+        </section>
+
+        <section class="screen" id="view-flashcards" hidden>
+          <div class="page-head">
+            <div><div class="eyebrow">Vocabulary collection</div><h2>Flashcard Deck Manager</h2><p>Review saved terms with pinyin, meanings, sentence context, and SM2 intervals.</p></div>
+            <button class="button primary" data-go="review">↻ Review 6 due cards</button>
+          </div>
+          <section class="section-card">
+            <div class="filters"><input class="search" placeholder="Search a character, pinyin, or English meaning"><button class="active">All levels</button><button>HSK 1</button><button>HSK 2</button><button>Due today</button></div>
+          </section>
+          <div class="flashcard-grid">
+            <article class="flashcard"><div class="flashcard-top"><div><div class="flashcard-term">学习</div><div class="flashcard-pinyin">xuéxí</div></div><span class="due">Due today</span></div><hr><label>Definition</label><p>To study; to learn. Verb / noun.</p><label style="display:block;margin-top:11px">Source context</label><p class="font-chinese">通过持续的学习，学生能够逐渐理解新的词汇。</p><div class="flashcard-foot"><span>EF 2.50 · n 2</span><span>Interval 6 d</span></div></article>
+            <article class="flashcard"><div class="flashcard-top"><div><div class="flashcard-term">汉字</div><div class="flashcard-pinyin">hànzì</div></div><span class="due">Due today</span></div><hr><label>Definition</label><p>Chinese characters; Hanzi.</p><label style="display:block;margin-top:11px">Source context</label><p>汉字是中文书写系统的重要组成部分。</p><div class="flashcard-foot"><span>EF 2.36 · n 1</span><span>Interval 1 d</span></div></article>
+            <article class="flashcard"><div class="flashcard-top"><div><div class="flashcard-term">文档</div><div class="flashcard-pinyin">wéndàng</div></div><span class="due">Due in 3 d</span></div><hr><label>Definition</label><p>Document; file; dossier.</p><label style="display:block;margin-top:11px">Source context</label><p>识别文档中的文字，并保留段落顺序。</p><div class="flashcard-foot"><span>EF 2.60 · n 3</span><span>Interval 15 d</span></div></article>
+          </div>
+        </section>
+
+        <section class="screen" id="view-review" hidden>
+          <div class="page-head">
+            <div><div class="eyebrow">Spaced repetition</div><h2>Daily Review</h2><p>Recall the term, reveal its meaning, then choose how well you remembered it.</p></div>
+            <span class="top-pill">SM2 · session 1 of 6</span>
+          </div>
+          <div class="review-layout">
+            <section class="panel review-main">
+              <div class="review-progress"><span>Today’s due cards</span><strong id="review-count">2 of 6</strong></div>
+              <div class="progress-track"><i id="review-progress"></i></div>
+              <article class="review-card" id="review-card">
+                <span class="eyebrow">What does this term mean?</span>
+                <div class="term">学习</div>
+                <div class="hint">Think of the pinyin and meaning, then reveal the answer.</div>
+                <div class="answer"><strong>xuéxí</strong><br>To study; to learn.<br><span style="color:#9baac0">通过持续的学习，学生能够逐渐理解新的词汇。</span></div>
+              </article>
+              <button class="button primary" id="reveal-answer" style="margin-top:15px;min-width:160px">Show answer</button>
+              <div class="grade-row">
+                <button data-grade="1" disabled>Again<small>q = 1 · 1 day</small></button>
+                <button data-grade="3" disabled>Hard<small>q = 3 · EF update</small></button>
+                <button data-grade="4" disabled>Good<small>q = 4 · EF update</small></button>
+                <button data-grade="5" disabled>Easy<small>q = 5 · EF update</small></button>
+              </div>
+              <p id="review-notice" class="notice" aria-live="polite"></p>
+            </section>
+            <aside class="panel review-side">
+              <h3>SM2 schedule reference</h3>
+              <p>Each grade updates the card’s repetition count, easiness factor, interval, and next review date.</p>
+              <div class="schedule-row"><span>First successful recall</span><strong>1 day</strong></div>
+              <div class="schedule-row"><span>Second successful recall</span><strong>6 days</strong></div>
+              <div class="schedule-row"><span>Later successful recall</span><strong>round(I × EF)</strong></div>
+              <div class="schedule-row"><span>Again · q &lt; 3</span><strong>n = 0, I = 1, EF unchanged</strong></div>
+              <div class="lookup-card" style="margin-top:16px"><h5>Current card state</h5><p>EF 2.50 · repetitions 2 · interval 6 days<br>Last review: Good (q = 4)</p></div>
+              <div class="lookup-card"><h5>Next review</h5><p id="next-review-copy">Tomorrow if graded Again; otherwise calculated from the successful recall sequence.</p></div>
+              <span class="tool-note">Example schedules are calculated from the displayed EF 2.50, n = 2, and I = 6 state.</span>
+            </aside>
+          </div>
+        </section>
+      </div>
+      <div class="mockup-footer">Chapter 3 low-fidelity wireframe · Layout and interaction flow only · Sample data</div>
+    </main>
+  </div>
+  <script>
+    const titles = {
+      dashboard: "Dashboard & Library",
+      reader: "Split-Screen Reader",
+      flashcards: "Flashcard Deck",
+      review: "Daily Review"
+    };
+    function showView(name) {
+      document.querySelectorAll(".screen").forEach((screen) => {
+        screen.hidden = screen.id !== "view-" + name;
+      });
+      document.querySelectorAll("[data-view]").forEach((button) => {
+        if (button.dataset.view === name) button.setAttribute("aria-current", "page");
+        else button.removeAttribute("aria-current");
+      });
+      document.getElementById("crumb-title").textContent = titles[name];
+    }
+    document.querySelectorAll("[data-view]").forEach((button) => {
+      button.addEventListener("click", () => showView(button.dataset.view));
+    });
+    document.querySelectorAll("[data-go]").forEach((button) => {
+      button.addEventListener("click", () => showView(button.dataset.go));
+    });
+    document.querySelectorAll("[data-direction]").forEach((button) => {
+      button.addEventListener("click", () => {
+        document.querySelectorAll("[data-direction]").forEach((item) => item.classList.remove("active"));
+        button.classList.add("active");
+        document.getElementById("translation-sample").textContent =
+          button.dataset.direction === "zh-en"
+            ? "Learn Chinese through authentic materials."
+            : "通过真实材料学习汉语。";
+      });
+    });
+    document.getElementById("copy-term").addEventListener("click", async (event) => {
+      try {
+        await navigator.clipboard.writeText("学习");
+        event.currentTarget.textContent = "Copied";
+      } catch {
+        event.currentTarget.textContent = "Select 学习 to copy";
+      }
+    });
+    document.getElementById("save-term").addEventListener("click", (event) => {
+      event.currentTarget.textContent = "✓ In flashcards";
+      event.currentTarget.classList.remove("primary");
+      event.currentTarget.classList.add("success");
+      document.getElementById("save-notice").textContent = "学习 saved with pinyin and the source sentence.";
+    });
+    const revealButton = document.getElementById("reveal-answer");
+    revealButton.addEventListener("click", () => {
+      const card = document.getElementById("review-card");
+      const revealed = card.classList.toggle("revealed");
+      revealButton.textContent = revealed ? "Answer revealed" : "Show answer";
+      document.querySelectorAll("[data-grade]").forEach((button) => { button.disabled = !revealed; });
+    });
+    document.querySelectorAll("[data-grade]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const grade = Number(button.dataset.grade);
+        const next = grade < 3 ? "1 day" : grade === 3 ? "14 days · EF updates" : grade === 4 ? "15 days" : "16 days · EF updates";
+        document.getElementById("next-review-copy").textContent = "Next review in " + next + ".";
+        document.getElementById("review-notice").textContent = button.textContent.split("\n")[0] + " recorded · SM2 state updated.";
+        const card = document.getElementById("review-card");
+        card.classList.remove("revealed");
+        document.querySelectorAll("[data-grade]").forEach((item) => { item.disabled = true; });
+        revealButton.textContent = "Show answer";
+        document.querySelector(".progress-track i").style.width = grade < 3 ? "25%" : "50%";
+        document.getElementById("review-count").textContent = grade < 3 ? "2 of 6 · repeat tomorrow" : "3 of 6";
+      });
+    });
+  </script>
+</body>
+</html>

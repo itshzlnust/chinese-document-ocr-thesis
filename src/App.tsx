@@ -9,6 +9,15 @@ import { HoverPopup } from './components/HoverPopup';
 import { PythonApiModal } from './components/PythonApiModal';
 import { DICTIONARY_DATABASE, getDictionaryEntry } from './data/cc_cedict_sample';
 
+const getLocalDateKey = () => {
+  const date = new Date();
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0'),
+  ].join('-');
+};
+
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
   const [popupToken, setPopupToken] = useState<DocumentWordToken | null>(null);
@@ -57,6 +66,12 @@ export const App: React.FC = () => {
     let resolvedToken = token;
     if (isChinese) {
       const freshDict = getDictionaryEntry(token.chinese);
+      const tokenGrammar = token.grammarNotes?.trim();
+      const dictionaryGrammar = freshDict.grammarNotes?.trim();
+      const tokenHasSpecificGrammar =
+        !!tokenGrammar && !tokenGrammar.startsWith('Chinese character / term (');
+      const dictionaryHasSpecificGrammar =
+        !!dictionaryGrammar && !dictionaryGrammar.startsWith('Chinese character / term (');
       resolvedToken = {
         ...freshDict,
         ...token,
@@ -65,8 +80,12 @@ export const App: React.FC = () => {
         englishDef: freshDict.englishDef && !freshDict.englishDef.startsWith('Chinese vocabulary item:')
           ? freshDict.englishDef
           : token.englishDef || freshDict.englishDef,
-        grammarNotes: freshDict.grammarNotes || token.grammarNotes,
-        examples: freshDict.examples && freshDict.examples.length > 0 ? freshDict.examples : token.examples,
+        grammarNotes: tokenHasSpecificGrammar
+          ? tokenGrammar!
+          : dictionaryHasSpecificGrammar
+            ? dictionaryGrammar!
+            : tokenGrammar || dictionaryGrammar || '',
+        examples: token.examples?.length > 0 ? token.examples : freshDict.examples,
       };
     }
     setPopupToken(resolvedToken);
@@ -89,8 +108,13 @@ export const App: React.FC = () => {
           englishDef: token.englishDef,
           grammarNotes: token.grammarNotes,
           examples: token.examples,
+          sourceSentence: token.sourceSentence || token.chinese,
           addedAt: new Date().toISOString(),
           masteryLevel: 0,
+          easinessFactor: 2.5,
+          repetitionCount: 0,
+          intervalDays: 1,
+          nextReviewDate: getLocalDateKey(),
         };
         return [newCard, ...prev];
       }
@@ -145,7 +169,7 @@ export const App: React.FC = () => {
         easinessFactor: 2.5,
         repetitionCount: 0,
         intervalDays: 1,
-        nextReviewDate: new Date().toISOString().split('T')[0],
+        nextReviewDate: getLocalDateKey(),
       };
       return [newCard, ...prev];
     });

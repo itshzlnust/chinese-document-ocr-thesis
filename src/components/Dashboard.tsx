@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  BookOpen,
   Languages,
   Layers,
   Sparkles,
@@ -29,50 +28,6 @@ export const Dashboard: React.FC<DashboardProps> = ({ onNavigate, flashcards }) 
 
   return (
     <div className="flex-1 flex flex-col h-screen overflow-y-auto bg-slate-950 p-4 sm:p-6 md:p-8 space-y-6 md:space-y-8 font-sans">
-
-      {/* ── HERO BANNER: LEXIDOC LEARNING SPACE ── */}
-      <div className="p-6 md:p-8 rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl relative overflow-hidden">
-        <div className="absolute right-0 top-0 w-96 h-96 bg-rose-500/5 rounded-full blur-3xl pointer-events-none" />
-
-        <div className="relative z-10 max-w-3xl space-y-3">
-          <h1 className="text-2xl md:text-3xl font-extrabold text-slate-100 tracking-tight">
-            LexiDoc: Document-Based Chinese-English Learning Space
-          </h1>
-
-          <p className="text-xs md:text-sm text-slate-300 leading-relaxed">
-            An integrated platform for reading Chinese documents and camera scans (<strong>MonkeyOCR v2</strong>),
-            translating multi-page structured documents bidirectionally (<strong>OPUS-MT</strong>),
-            and reinforcing long-term vocabulary retention adaptively (<strong>SuperMemo-2 / SM2</strong>).
-          </p>
-
-          <div className="pt-2 flex flex-wrap items-center gap-3">
-            <button
-              onClick={() => onNavigate('reader')}
-              className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-white text-slate-950 text-xs font-bold flex items-center gap-2 shadow-lg transition-all hover:scale-105"
-            >
-              <BookOpen className="w-4 h-4 text-slate-900" />
-              <span>Open Split-Screen Reader</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-
-            <button
-              onClick={() => onNavigate('translator')}
-              className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-2 transition-colors"
-            >
-              <Languages className="w-4 h-4 text-rose-400" />
-              <span>Translate Full Document (EN ⇄ ZH)</span>
-            </button>
-
-            <button
-              onClick={() => onNavigate('flashcards')}
-              className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-2 transition-colors"
-            >
-              <Layers className="w-4 h-4 text-amber-400" />
-              <span>SM2 Flashcard Practice</span>
-            </button>
-          </div>
-        </div>
-      </div>
 
       {/* ── STATISTICAL OVERVIEW CARDS ── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

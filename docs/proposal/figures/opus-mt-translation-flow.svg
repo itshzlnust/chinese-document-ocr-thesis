@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="650" viewBox="0 0 1400 650" role="img" aria-labelledby="title desc">
+  <title id="title">OPUS-MT translation flow</title>
+  <desc id="desc">A selected word, sentence, or document section is translated in either direction through one of two pretrained OPUS-MT models and returned to the reader.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#64748b"/>
+    </marker>
+    <style>
+      text { font-family: Inter, "Segoe UI", Arial, sans-serif; }
+      .title { font-size: 30px; font-weight: 750; }
+      .subtitle { font-size: 15px; fill: #475569; }
+      .label { font-size: 16px; font-weight: 700; }
+      .body { font-size: 13px; fill: #475569; }
+      .small { font-size: 11px; fill: #64748b; }
+      .box { fill: #fff; stroke: #cbd5e1; stroke-width: 1.5; }
+      .arrow { fill: none; stroke: #64748b; stroke-width: 2.4; marker-end: url(#arrow); }
+    </style>
+  </defs>
+  <rect width="1400" height="650" rx="24" fill="#f8fafc"/>
+  <text x="64" y="64" class="title">OPUS-MT · Bidirectional Translation</text>
+  <text x="64" y="94" class="subtitle">A user-selected text unit is translated with the matching pretrained direction model</text>
+
+  <rect x="64" y="213" width="235" height="190" rx="16" class="box"/>
+  <text x="90" y="254" class="label">Reader selection</text>
+  <text x="90" y="289" class="body">Word or phrase</text>
+  <text x="90" y="315" class="body">Sentence</text>
+  <text x="90" y="341" class="body">Parsed paragraph</text>
+  <rect x="90" y="360" width="182" height="25" rx="7" fill="#eef2ff"/>
+  <text x="103" y="377" class="small">Direction chosen in popup</text>
+
+  <path d="M299 306 H351" class="arrow"/>
+
+  <rect x="364" y="184" width="245" height="247" rx="16" fill="#eef2ff" stroke="#818cf8" stroke-width="2"/>
+  <text x="390" y="226" class="label">Core API</text>
+  <text x="390" y="263" class="body">Normalize selected text</text>
+  <text x="390" y="291" class="body">Resolve source / target</text>
+  <text x="390" y="319" class="body">Route to matching model</text>
+  <rect x="390" y="344" width="194" height="57" rx="9" fill="#fff"/>
+  <text x="404" y="368" class="small">Return translated text</text>
+  <text x="404" y="387" class="small">and model / timing status</text>
+
+  <path d="M609 240 C656 240 656 210 700 210" class="arrow"/>
+  <path d="M609 370 C656 370 656 400 700 400" class="arrow"/>
+
+  <rect x="713" y="143" width="340" height="143" rx="16" fill="#fff" stroke="#4f46e5" stroke-width="2"/>
+  <rect x="713" y="143" width="10" height="143" rx="5" fill="#4f46e5"/>
+  <text x="742" y="183" class="label">Chinese → English</text>
+  <text x="742" y="220" class="body">Helsinki-NLP/opus-mt-zh-en</text>
+  <text x="742" y="250" class="small">Pretrained inference · no fine-tuning</text>
+
+  <rect x="713" y="329" width="340" height="143" rx="16" fill="#fff" stroke="#4f46e5" stroke-width="2"/>
+  <rect x="713" y="329" width="10" height="143" rx="5" fill="#4f46e5"/>
+  <text x="742" y="369" class="label">English → Chinese</text>
+  <text x="742" y="406" class="body">Helsinki-NLP/opus-mt-en-zh</text>
+  <text x="742" y="436" class="small">Pretrained inference · no fine-tuning</text>
+
+  <path d="M1053 214 H1112 V297 H1154" class="arrow"/>
+  <path d="M1053 400 H1112 V320 H1154" class="arrow"/>
+
+  <rect x="1167" y="207" width="180" height="205" rx="16" fill="#0f172a"/>
+  <text x="1192" y="250" font-size="16" font-weight="700" fill="#fff">Reader popup</text>
+  <text x="1192" y="286" font-size="13" fill="#c7d2fe">Translation result</text>
+  <text x="1192" y="315" font-size="13" fill="#e2e8f0">Copy · compare</text>
+  <text x="1192" y="344" font-size="13" fill="#e2e8f0">Save as flashcard</text>
+  <text x="1192" y="373" font-size="11" fill="#94a3b8">Response target &lt; 3 s</text>
+
+  <rect x="64" y="518" width="1283" height="61" rx="13" fill="#fff" stroke="#e2e8f0"/>
+  <text x="90" y="555" class="body">Evaluation: compare OPUS-MT output with a human reference using corpus BLEU; report the language pair, tokenization, and sample size.</text>
+  <text x="64" y="615" class="small">Proposal reference: Chapter 3, Tables 3.10–3.11; Tiedemann et al. (2023), Democratizing Neural Machine Translation with OPUS-MT.</text>
+</svg>

@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="800" viewBox="0 0 1400 800" role="img" aria-labelledby="title desc">
+  <title id="title">LexiDoc proposed system architecture</title>
+  <desc id="desc">A browser frontend connects through a FastAPI core API to MonkeyOCR v2, OPUS-MT, and the SM2 scheduler. Document files and learning records are stored separately.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#64748b"/>
+    </marker>
+    <marker id="arrowAccent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#e11d48"/>
+    </marker>
+    <style>
+      text { font-family: Inter, "Segoe UI", Arial, sans-serif; }
+      .title { font-size: 30px; font-weight: 750; }
+      .subtitle { font-size: 15px; fill: #475569; }
+      .section { font-size: 17px; font-weight: 700; }
+      .body { font-size: 14px; fill: #334155; }
+      .small { font-size: 12px; fill: #64748b; }
+      .card { fill: #fff; stroke: #cbd5e1; stroke-width: 1.5; }
+      .line { fill: none; stroke: #64748b; stroke-width: 2.2; marker-end: url(#arrow); }
+      .accent-line { fill: none; stroke: #e11d48; stroke-width: 2.5; marker-end: url(#arrowAccent); }
+    </style>
+  </defs>
+  <rect width="1400" height="800" rx="24" fill="#f8fafc"/>
+  <text x="64" y="64" class="title">LexiDoc · Proposed System Architecture</text>
+  <text x="64" y="94" class="subtitle">Document reading, bidirectional translation, and scheduled vocabulary review</text>
+
+  <rect x="64" y="205" width="260" height="360" rx="18" fill="#0f172a"/>
+  <text x="92" y="248" font-size="19" font-weight="700" fill="#fff">Web client</text>
+  <text x="92" y="279" font-size="13" fill="#cbd5e1">React · TypeScript · Vite</text>
+  <line x1="92" y1="301" x2="296" y2="301" stroke="#334155"/>
+  <text x="92" y="337" font-size="14" fill="#fda4af">Document library</text>
+  <text x="92" y="369" font-size="14" fill="#e2e8f0">Split-screen reader</text>
+  <text x="92" y="401" font-size="14" fill="#e2e8f0">Translation popup</text>
+  <text x="92" y="433" font-size="14" fill="#e2e8f0">Flashcard deck</text>
+  <text x="92" y="465" font-size="14" fill="#e2e8f0">Daily review</text>
+  <rect x="92" y="493" width="204" height="42" rx="10" fill="#1e293b"/>
+  <text x="106" y="519" font-size="12" fill="#cbd5e1">PDF / image + learner actions</text>
+
+  <rect x="414" y="244" width="280" height="282" rx="18" fill="#fff" stroke="#94a3b8" stroke-width="2"/>
+  <rect x="414" y="244" width="280" height="58" rx="18" fill="#e2e8f0"/>
+  <path d="M414 284h280v18H414z" fill="#e2e8f0"/>
+  <text x="442" y="280" class="section">Core Application API</text>
+  <text x="442" y="329" class="body">FastAPI · REST · async jobs</text>
+  <text x="442" y="366" class="body">Document and page orchestration</text>
+  <text x="442" y="403" class="body">Translation request routing</text>
+  <text x="442" y="440" class="body">Review state and due-card rules</text>
+  <rect x="442" y="464" width="224" height="36" rx="9" fill="#fff1f2"/>
+  <text x="458" y="487" font-size="12" font-weight="650" fill="#be123c">JSON responses · status updates</text>
+
+  <rect x="786" y="141" width="300" height="144" rx="16" fill="#fff" stroke="#fb7185" stroke-width="2"/>
+  <rect x="786" y="141" width="10" height="144" rx="5" fill="#e11d48"/>
+  <text x="818" y="178" class="section">OCR inference</text>
+  <text x="818" y="210" class="body">Pretrained MonkeyOCR v2</text>
+  <text x="818" y="236" class="body">MonkeyOCRv2-B-Parsing</text>
+  <text x="818" y="263" class="small">Text · layout · reading order · bounding boxes</text>
+
+  <rect x="786" y="327" width="300" height="144" rx="16" fill="#fff" stroke="#818cf8" stroke-width="2"/>
+  <rect x="786" y="327" width="10" height="144" rx="5" fill="#4f46e5"/>
+  <text x="818" y="364" class="section">Translation inference</text>
+  <text x="818" y="396" class="body">Pretrained Helsinki-NLP OPUS-MT</text>
+  <text x="818" y="422" class="body">opus-mt-zh-en · opus-mt-en-zh</text>
+  <text x="818" y="449" class="small">Selected text · sentence · document section</text>
+
+  <rect x="786" y="513" width="300" height="144" rx="16" fill="#fff" stroke="#fbbf24" stroke-width="2"/>
+  <rect x="786" y="513" width="10" height="144" rx="5" fill="#d97706"/>
+  <text x="818" y="550" class="section">Review scheduler</text>
+  <text x="818" y="582" class="body">Custom SuperMemo-2 module</text>
+  <text x="818" y="608" class="body">Recall grade → EF · repetition · interval</text>
+  <text x="818" y="635" class="small">Next review date · due-card selection</text>
+
+  <rect x="1150" y="255" width="190" height="255" rx="18" fill="#ecfdf5" stroke="#34d399" stroke-width="2"/>
+  <text x="1177" y="294" class="section">Persistence</text>
+  <text x="1177" y="333" class="body">PostgreSQL</text>
+  <text x="1177" y="356" class="small">Documents · blocks</text>
+  <text x="1177" y="377" class="small">Flashcards · review logs</text>
+  <line x1="1177" y1="397" x2="1313" y2="397" stroke="#a7f3d0"/>
+  <text x="1177" y="427" class="body">File storage</text>
+  <text x="1177" y="450" class="small">Original PDF / image</text>
+  <text x="1177" y="471" class="small">Rendered page assets</text>
+
+  <path d="M324 382 H405" class="accent-line"/>
+  <text x="343" y="365" class="small">REST</text>
+  <path d="M694 300 C735 300 742 213 778 213" class="line"/>
+  <path d="M694 384 H778" class="line"/>
+  <path d="M694 470 C735 470 742 585 778 585" class="line"/>
+  <path d="M1086 213 H1120 Q1132 213 1132 226 V275 H1142" class="line"/>
+  <path d="M1086 399 H1122 Q1132 399 1132 388 H1142" class="line"/>
+  <path d="M1086 585 H1122 Q1132 585 1132 546 V495 H1142" class="line"/>
+  <path d="M1150 520 C1100 705 720 716 552 536" fill="none" stroke="#10b981" stroke-width="2" stroke-dasharray="7 7" marker-end="url(#arrow)"/>
+  <text x="694" y="704" class="small">Persist and retrieve parsed content, cards, and review state</text>
+
+  <rect x="64" y="740" width="1276" height="1" fill="#cbd5e1"/>
+  <text x="64" y="773" class="small">Proposal scope: pretrained OCR/NMT inference with a custom SM2 scheduler; no model retraining.</text>
+  <text x="1105" y="773" class="small">Adapted from Chapter 3, Tables 3.9–3.12</text>
+</svg>

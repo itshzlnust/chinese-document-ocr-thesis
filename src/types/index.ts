@@ -36,6 +36,7 @@ export interface WordInfo {
 
 export interface DocumentWordToken extends WordInfo {
   bbox: BoundingBox; // Relative bounding box on image (0-100%)
+  sourceSentence?: string;
   lineIndex?: number;
 }
 

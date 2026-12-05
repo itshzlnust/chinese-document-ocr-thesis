@@ -16,11 +16,13 @@
  *   If q < 3:
  *     n = 0
  *     I(1) = 1 day
+ *     EF unchanged
  *   Else:
+ *     EF' = max(1.3, EF + (0.1 - (5 - q) * (0.08 + (5 - q) * 0.02)))
  *     n = n + 1
  *     I(1) = 1 day
  *     I(2) = 6 days
- *     I(n) = round(I(n-1) * EF')
+ *     I(n) = round(I(n-1) * EF) for n > 2
  */
 
 export interface SM2ReviewResult {
@@ -49,20 +51,20 @@ export class SM2SchedulerService {
     const currentRep = card.repetitionCount ?? 0;
     const currentInterval = card.intervalDays ?? 1;
 
-    // 1. Calculate new Easiness Factor (EF)
-    let newEF = currentEF + (0.1 - (5 - q) * (0.08 + (5 - q) * 0.02));
-    if (newEF < 1.3) newEF = 1.3;
-    newEF = Number(newEF.toFixed(2));
-
-    // 2. Calculate new repetition count and interval
+    // A lapse resets the repetition streak but leaves EF unchanged.
+    let newEF = currentEF;
     let newRep = currentRep;
     let newInterval = 1;
 
     if (q < 3) {
-      // Failed recall -> reset streak
+      // Failed recall -> reset streak and review again tomorrow.
       newRep = 0;
       newInterval = 1;
     } else {
+      // Successful recall updates EF using the proposal's SM2 equation.
+      newEF += 0.1 - (5 - q) * (0.08 + (5 - q) * 0.02);
+      newEF = Number(Math.max(1.3, newEF).toFixed(2));
+
       // Successful recall
       if (currentRep === 0) {
         newInterval = 1;
@@ -70,21 +72,19 @@ export class SM2SchedulerService {
         newInterval = 6;
       } else {
         newInterval = Math.round(currentInterval * newEF);
-        if (q === 3) {
-          // Hard penalty: slower progression
-          newInterval = Math.max(currentInterval + 1, Math.round(currentInterval * 1.2));
-        } else if (q === 5) {
-          // Easy bonus: faster progression
-          newInterval = Math.round(newInterval * 1.3);
-        }
       }
       newRep = currentRep + 1;
     }
 
     // 3. Compute next review date
     const nextDate = new Date();
+    nextDate.setHours(0, 0, 0, 0);
     nextDate.setDate(nextDate.getDate() + newInterval);
-    const nextReviewDate = nextDate.toISOString().split('T')[0];
+    const nextReviewDate = [
+      nextDate.getFullYear(),
+      String(nextDate.getMonth() + 1).padStart(2, '0'),
+      String(nextDate.getDate()).padStart(2, '0'),
+    ].join('-');
 
     // Compute visual mastery level (0 to 5)
     let masteryLevel = Math.min(5, Math.floor(newRep / 1.5) + (newEF >= 2.5 ? 1 : 0));
@@ -105,7 +105,12 @@ export class SM2SchedulerService {
    */
   public static isDueToday(card: { nextReviewDate?: string }): boolean {
     if (!card.nextReviewDate) return true;
-    const today = new Date().toISOString().split('T')[0];
+    const now = new Date();
+    const today = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, '0'),
+      String(now.getDate()).padStart(2, '0'),
+    ].join('-');
     return card.nextReviewDate <= today;
   }
 

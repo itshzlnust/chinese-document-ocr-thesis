@@ -105,7 +105,7 @@ export type DocumentProgressCallback = (progress: {
 const API_BASE = 'http://localhost:8000/api/v1';
 
 export class NMTTranslationService {
-  private static cache = new Map<string, string>();
+  private static cache = new Map<string, TranslationResult>();
 
   /**
    * Helper to map language code to Google Translate code
@@ -121,16 +121,16 @@ export class NMTTranslationService {
   /**
    * Direct online Neural Translation via Google Translate gtx web API
    */
-  private static async translateOnline(text: string, sourceLang: string, targetLang: string): Promise<string> {
+  private static async translateOnlineDetailed(
+    text: string,
+    sourceLang: string,
+    targetLang: string
+  ): Promise<Pick<TranslationResult, 'translated' | 'model' | 'source'>> {
     const sl = this.mapLangCode(sourceLang);
     const tl = this.mapLangCode(targetLang);
 
-    if (!text || !text.trim()) return '';
-
-    // Check in-memory cache
-    const cacheKey = `${sl}->${tl}:${text.trim()}`;
-    if (this.cache.has(cacheKey)) {
-      return this.cache.get(cacheKey)!;
+    if (!text || !text.trim()) {
+      return { translated: '', model: 'none', source: 'fallback' };
     }
 
     // Try Google Translate public client API (gtx endpoint)
@@ -152,8 +152,7 @@ export class NMTTranslationService {
           }
           const result = parts.join('');
           if (result && result.trim()) {
-            this.cache.set(cacheKey, result);
-            return result;
+            return { translated: result, model: 'Google Translate web endpoint', source: 'cloud-ai' };
           }
         }
       }
@@ -173,9 +172,11 @@ export class NMTTranslationService {
       if (res.ok) {
         const data = await res.json();
         if (data?.responseData?.translatedText) {
-          const result = data.responseData.translatedText;
-          this.cache.set(cacheKey, result);
-          return result;
+          return {
+            translated: data.responseData.translatedText,
+            model: 'MyMemory API',
+            source: 'fallback',
+          };
         }
       }
     } catch {
@@ -183,7 +184,17 @@ export class NMTTranslationService {
     }
 
     // Final fallback: Smart dictionary / phrase substitution
-    return this.simpleFallback(text, `${sourceLang}-${targetLang}` as TranslationDirection);
+    return {
+      translated: this.simpleFallback(text, `${sourceLang}-${targetLang}` as TranslationDirection),
+      model: 'Local dictionary fallback',
+      source: 'fallback',
+    };
+  }
+
+  /** String-only wrapper used by document translation paths. */
+  private static async translateOnline(text: string, sourceLang: string, targetLang: string): Promise<string> {
+    const result = await this.translateOnlineDetailed(text, sourceLang, targetLang);
+    return result.translated;
   }
 
   /**
@@ -197,11 +208,13 @@ export class NMTTranslationService {
 
     const cacheKey = `${direction}:${text.trim()}`;
     if (this.cache.has(cacheKey)) {
+      const cached = this.cache.get(cacheKey)!;
       return {
         original: text,
-        translated: this.cache.get(cacheKey)!,
-        model: 'cache',
-        source: 'cloud-ai',
+        translated: cached.translated,
+        model: `Cache (${cached.model})`,
+        source: cached.source,
+        timeMs: 0,
       };
     }
 
@@ -229,14 +242,15 @@ export class NMTTranslationService {
       if (res.ok) {
         const data = await res.json();
         if (data.status === 'success' && data.translated && !data.translated.startsWith('[Error')) {
-          this.cache.set(cacheKey, data.translated);
-          return {
+          const result: TranslationResult = {
             original: text,
             translated: data.translated,
             model: data.model ?? 'MonkeyOCR-NMT',
             source: 'nmt-backend',
             timeMs: Math.round(performance.now() - t0),
           };
+          this.cache.set(cacheKey, result);
+          return result;
         }
       }
     } catch {
@@ -244,14 +258,14 @@ export class NMTTranslationService {
     }
 
     // 2. High-quality Neural Translation via Cloud AI
-    const onlineTranslated = await this.translateOnline(text, sourceLang, targetLang);
-    return {
+    const onlineResult = await this.translateOnlineDetailed(text, sourceLang, targetLang);
+    const result: TranslationResult = {
       original: text,
-      translated: onlineTranslated,
-      model: 'Google Neural MT (Cloud)',
-      source: 'cloud-ai',
+      ...onlineResult,
       timeMs: Math.round(performance.now() - t0),
     };
+    this.cache.set(cacheKey, result);
+    return result;
   }
 
   /**

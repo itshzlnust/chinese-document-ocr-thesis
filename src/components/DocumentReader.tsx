@@ -411,6 +411,10 @@ export const DocumentReader: React.FC<DocumentReaderProps> = ({
                 <div className="absolute inset-0 z-10 pointer-events-auto">
                   {selectedDoc.blocks.map((block) =>
                     block.tokens.map((token) => {
+                      const tokenWithContext = {
+                        ...token,
+                        sourceSentence: token.sourceSentence || block.chineseText || token.chinese,
+                      };
                       const isHovered = hoveredTokenId === token.id;
                       const isActive = activeTokenId === token.id;
 
@@ -421,10 +425,10 @@ export const DocumentReader: React.FC<DocumentReaderProps> = ({
                           key={token.id}
                           onMouseEnter={(e) => {
                             setHoveredTokenId(token.id);
-                            onSelectToken(token, { x: e.clientX, y: e.clientY });
+                            onSelectToken(tokenWithContext, { x: e.clientX, y: e.clientY });
                           }}
                           onClick={(e) => {
-                            onSelectToken(token, { x: e.clientX, y: e.clientY });
+                            onSelectToken(tokenWithContext, { x: e.clientX, y: e.clientY });
                           }}
                           className={`absolute cursor-pointer rounded-[3px] transition-all duration-100 flex items-center justify-center ${
                             isActive || isHovered

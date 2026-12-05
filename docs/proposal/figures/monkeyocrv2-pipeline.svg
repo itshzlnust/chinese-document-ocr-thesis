@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="650" viewBox="0 0 1400 650" role="img" aria-labelledby="title desc">
+  <title id="title">MonkeyOCR v2 document parsing pipeline</title>
+  <desc id="desc">A document page is rendered and sent to the pretrained MonkeyOCR v2 parsing model. Structured text, layout, reading order, and bounding boxes return to the reader.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#64748b"/>
+    </marker>
+    <style>
+      text { font-family: Inter, "Segoe UI", Arial, sans-serif; }
+      .title { font-size: 30px; font-weight: 750; }
+      .subtitle { font-size: 15px; fill: #475569; }
+      .label { font-size: 16px; font-weight: 700; }
+      .body { font-size: 13px; fill: #475569; }
+      .small { font-size: 11px; fill: #64748b; }
+      .box { fill: #fff; stroke: #cbd5e1; stroke-width: 1.5; }
+    </style>
+  </defs>
+  <rect width="1400" height="650" rx="24" fill="#f8fafc"/>
+  <text x="64" y="64" class="title">MonkeyOCR v2 · Document Parsing Flow</text>
+  <text x="64" y="94" class="subtitle">Page-level inference returns structured content for the synchronized reader</text>
+
+  <rect x="64" y="210" width="205" height="180" rx="16" class="box"/>
+  <rect x="86" y="234" width="68" height="92" rx="5" fill="#fff7ed" stroke="#fdba74"/>
+  <line x1="98" y1="253" x2="142" y2="253" stroke="#94a3b8" stroke-width="4"/>
+  <line x1="98" y1="267" x2="136" y2="267" stroke="#cbd5e1" stroke-width="3"/>
+  <line x1="98" y1="280" x2="143" y2="280" stroke="#cbd5e1" stroke-width="3"/>
+  <rect x="95" y="290" width="25" height="15" rx="2" fill="#fecdd3" stroke="#e11d48"/>
+  <rect x="126" y="290" width="22" height="15" rx="2" fill="#e0e7ff" stroke="#6366f1"/>
+  <text x="171" y="260" class="label">Input</text>
+  <text x="171" y="286" class="body">PDF · JPG</text>
+  <text x="171" y="306" class="body">JPEG · PNG</text>
+  <text x="86" y="354" class="small">User document</text>
+
+  <path d="M269 300 H318" fill="none" stroke="#64748b" stroke-width="2.4" marker-end="url(#arrow)"/>
+
+  <rect x="330" y="210" width="220" height="180" rx="16" class="box"/>
+  <text x="354" y="252" class="label">Page preparation</text>
+  <text x="354" y="282" class="body">Render one PDF page</text>
+  <text x="354" y="305" class="body">or use uploaded image</text>
+  <rect x="354" y="329" width="168" height="34" rx="8" fill="#f1f5f9"/>
+  <text x="366" y="351" class="small">Image bytes → OCR request</text>
+
+  <path d="M550 300 H599" fill="none" stroke="#64748b" stroke-width="2.4" marker-end="url(#arrow)"/>
+
+  <rect x="612" y="178" width="300" height="245" rx="18" fill="#fff1f2" stroke="#fb7185" stroke-width="2"/>
+  <rect x="612" y="178" width="300" height="50" rx="18" fill="#e11d48"/>
+  <path d="M612 210h300v18H612z" fill="#e11d48"/>
+  <text x="638" y="211" font-size="17" font-weight="700" fill="#fff">MonkeyOCR v2-B-Parsing</text>
+  <text x="638" y="264" class="body">Pretrained document-native model</text>
+  <rect x="638" y="281" width="248" height="35" rx="8" fill="#fff"/>
+  <text x="653" y="304" class="body">Recognize text and page elements</text>
+  <rect x="638" y="326" width="248" height="35" rx="8" fill="#fff"/>
+  <text x="653" y="349" class="body">Infer layout and reading order</text>
+  <rect x="638" y="371" width="248" height="35" rx="8" fill="#fff"/>
+  <text x="653" y="394" class="body">Return element bounds and labels</text>
+
+  <path d="M912 300 H960" fill="none" stroke="#64748b" stroke-width="2.4" marker-end="url(#arrow)"/>
+
+  <rect x="973" y="178" width="220" height="245" rx="16" class="box"/>
+  <text x="997" y="219" class="label">Structured result</text>
+  <text x="997" y="253" class="body">UTF-8 text</text>
+  <text x="997" y="279" class="body">Block category</text>
+  <text x="997" y="305" class="body">Reading-order index</text>
+  <text x="997" y="331" class="body">Bounding box</text>
+  <text x="997" y="357" class="body">Processing status</text>
+  <rect x="997" y="376" width="172" height="25" rx="7" fill="#f0fdf4"/>
+  <text x="1008" y="393" class="small">Completed / Error</text>
+
+  <path d="M1193 300 H1238" fill="none" stroke="#64748b" stroke-width="2.4" marker-end="url(#arrow)"/>
+
+  <rect x="1250" y="210" width="108" height="180" rx="16" fill="#0f172a"/>
+  <text x="1271" y="254" font-size="15" font-weight="700" fill="#fff">Reader</text>
+  <text x="1268" y="288" font-size="12" fill="#fda4af">Page</text>
+  <text x="1268" y="309" font-size="12" fill="#e2e8f0">Text</text>
+  <text x="1268" y="330" font-size="12" fill="#e2e8f0">Boxes</text>
+  <text x="1268" y="351" font-size="12" fill="#e2e8f0">Lookup</text>
+
+  <rect x="64" y="472" width="1294" height="95" rx="14" fill="#fff" stroke="#e2e8f0"/>
+  <text x="90" y="510" class="label">Application use</text>
+  <text x="90" y="537" class="body">The page image stays visible beside extracted text. Selecting a bounding box opens the vocabulary, grammar, translation, and flashcard actions.</text>
+  <text x="90" y="586" class="small">Proposal references: Chapter 3, Tables 3.10–3.11; Liu et al. (2026), MonkeyOCRv2: A Visual-Text Foundation Model for Document AI.</text>
+  <text x="1268" y="586" class="small">Inference only</text>
+</svg>
