@@ -10,6 +10,7 @@ character/word geometry used for frontend bounding-box overlays.
 """
 
 import io
+import gzip
 import os
 import re
 import sys
@@ -57,6 +58,7 @@ import torch
 import numpy as np
 from PIL import Image
 from fastapi import FastAPI, UploadFile, File, Form
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -123,6 +125,28 @@ _paddle_ocr_model = None
 _paddle_ocr_attempted = False
 _paddle_ocr_error: Optional[str] = None
 _paddle_ocr_lock = Lock()
+PADDLEOCR_DET_MODEL = os.getenv("PADDLEOCR_DET_MODEL", "PP-OCRv6_small_det")
+PADDLEOCR_REC_MODEL = os.getenv("PADDLEOCR_REC_MODEL", "PP-OCRv6_small_rec")
+PADDLEOCR_CPU_THREADS = max(1, min(int(os.getenv("PADDLEOCR_CPU_THREADS", "4")), 32))
+PADDLEOCR_DET_LIMIT_SIDE_LEN = max(640, int(os.getenv("PADDLEOCR_DET_LIMIT_SIDE_LEN", "1280")))
+_OPUS_MODELS = {
+    ("zh", "en"): ("Helsinki-NLP/opus-mt-zh-en", APP_ROOT / "models" / "opus-mt-zh-en"),
+    ("en", "zh"): ("Helsinki-NLP/opus-mt-en-zh", APP_ROOT / "models" / "opus-mt-en-zh"),
+}
+_opus_translators: Dict[str, Tuple[Any, Any]] = {}
+_opus_load_errors: Dict[str, str] = {}
+_opus_lock = Lock()
+
+
+def _opus_health_status() -> Dict[str, Any]:
+    return {
+        "zh_en_loaded": "zh-en" in _opus_translators,
+        "en_zh_loaded": "en-zh" in _opus_translators,
+        "zh_en_available": _OPUS_MODELS[("zh", "en")][1].is_dir(),
+        "en_zh_available": _OPUS_MODELS[("en", "zh")][1].is_dir(),
+        "zh_en_error": _opus_load_errors.get("zh-en"),
+        "en_zh_error": _opus_load_errors.get("en-zh"),
+    }
 
 
 def _load_paddle_ocr():
@@ -143,9 +167,18 @@ def _load_paddle_ocr():
                 use_doc_orientation_classify=False,
                 use_doc_unwarping=False,
                 use_textline_orientation=False,
-                device=os.getenv("PADDLEOCR_DEVICE") or None,
+                text_detection_model_name=PADDLEOCR_DET_MODEL,
+                text_recognition_model_name=PADDLEOCR_REC_MODEL,
+                text_det_limit_side_len=PADDLEOCR_DET_LIMIT_SIDE_LEN,
+                cpu_threads=PADDLEOCR_CPU_THREADS,
+                device=os.getenv("PADDLEOCR_DEVICE") or "cpu",
             )
-            logger.info("PaddleOCR loaded for precise text boxes")
+            logger.info(
+                "PaddleOCR loaded for precise text boxes: %s + %s (CPU threads=%s)",
+                PADDLEOCR_DET_MODEL,
+                PADDLEOCR_REC_MODEL,
+                PADDLEOCR_CPU_THREADS,
+            )
         except Exception as exc:
             _paddle_ocr_error = str(exc)
             logger.warning(f"PaddleOCR unavailable: {exc}")
@@ -344,6 +377,91 @@ _DICT: Dict[str, Dict] = {
     "模型": {"pinyin": "mó xíng",  "hsk": 4, "radical": "木",  "id": "Model.",                           "en": "Model."},
     "算法": {"pinyin": "suàn fǎ",  "hsk": 5, "radical": "竹",  "id": "Algoritma.",                       "en": "Algorithm."},
 }
+
+
+CC_CEDICT_PATH = APP_ROOT / "data" / "cedict_ts.u8.gz"
+_CC_CEDICT: Dict[str, List[Dict[str, str]]] = {}
+
+
+def _cedict_pinyin_to_tone(pinyin: str) -> str:
+    """Convert CC-CEDICT numbered pinyin syllables to readable tone marks."""
+    tone_marks = {
+        "a": "āáǎà", "e": "ēéěè", "i": "īíǐì",
+        "o": "ōóǒò", "u": "ūúǔù", "ü": "ǖǘǚǜ",
+    }
+
+    def mark_syllable(syllable: str) -> str:
+        value = syllable.lower().replace("u:", "ü").replace("v", "ü")
+        match = re.fullmatch(r"(.+?)([0-5])", value)
+        if not match:
+            return value
+        base, tone_text = match.groups()
+        tone = int(tone_text)
+        if tone not in range(1, 5):
+            return base
+        if "a" in base:
+            index = base.index("a")
+        elif "e" in base:
+            index = base.index("e")
+        elif "ou" in base:
+            index = base.index("o")
+        else:
+            index = max((i for i, char in enumerate(base) if char in "iouü"), default=-1)
+        if index < 0:
+            return base
+        char = base[index]
+        return base[:index] + tone_marks[char][tone - 1] + base[index + 1:]
+
+    return " ".join(mark_syllable(part) for part in pinyin.split())
+
+
+def _load_cc_cedict() -> None:
+    if not CC_CEDICT_PATH.is_file():
+        logger.warning(f"CC-CEDICT data not found: {CC_CEDICT_PATH}")
+        return
+
+    entry_re = re.compile(r"^(\S+)\s+(\S+)\s+\[([^\]]+)\]\s+/(.*)/\s*$")
+    loaded = 0
+    try:
+        with gzip.open(CC_CEDICT_PATH, "rt", encoding="utf-8") as dictionary:
+            for line in dictionary:
+                if not line or line.startswith("#"):
+                    continue
+                match = entry_re.match(line.strip())
+                if not match:
+                    continue
+                traditional, simplified, numbered_pinyin, raw_definitions = match.groups()
+                definitions = [part.strip() for part in raw_definitions.split("/") if part.strip()]
+                if not definitions:
+                    continue
+                entry = {
+                    "pinyin": _cedict_pinyin_to_tone(numbered_pinyin),
+                    "english": "; ".join(definitions),
+                }
+                for term in {traditional, simplified}:
+                    entries = _CC_CEDICT.setdefault(term, [])
+                    if entry not in entries:
+                        entries.append(entry)
+                loaded += 1
+        logger.info(f"Loaded {loaded} CC-CEDICT entries ({len(_CC_CEDICT)} headwords)")
+    except (OSError, EOFError, UnicodeError) as exc:
+        _CC_CEDICT.clear()
+        logger.warning(f"Unable to load CC-CEDICT: {exc}")
+
+
+def _cc_cedict_entry(text: str) -> Optional[Dict[str, str]]:
+    entries = _CC_CEDICT.get(text)
+    if not entries:
+        return None
+    definitions: List[str] = []
+    for entry in entries:
+        for definition in entry["english"].split("; "):
+            if definition not in definitions:
+                definitions.append(definition)
+    return {"pinyin": entries[0]["pinyin"], "english": "; ".join(definitions)}
+
+
+_load_cc_cedict()
 
 
 _CHINESE_WORDS = sorted(
@@ -626,6 +744,25 @@ def _make_token(
         }
 
     if has_zh:
+        cedict = _cc_cedict_entry(text)
+        if cedict:
+            return {
+                "id": tok_id,
+                "chinese": text,
+                "pinyin": cedict["pinyin"],
+                "hskLevel": 0,
+                "radical": "",
+                "indonesianDef": "",
+                "englishDef": cedict["english"],
+                "grammarNotes": "CC-CEDICT entry.",
+                "examples": [],
+                "dictionarySource": "CC-CEDICT",
+                "bbox": bbox_pct,
+                "label": label,
+                "bboxSource": box_source,
+            }
+
+    if has_zh:
         return {
             "id": tok_id,
             "chinese": text,
@@ -754,6 +891,7 @@ class OCRResponse(BaseModel):
     layoutRegions: List[Dict]
     fullText: str
     modelLoaded: bool
+    error: Optional[str] = None
 
 
 # ─────────────────────────────────────────────────────────────
@@ -771,9 +909,14 @@ async def root():
         "paddle_model_loaded": _paddle_ocr_model is not None,
         "load_error": _mh.load_error,
         "paddle_load_error": _paddle_ocr_error,
+        "paddle_detection_model": PADDLEOCR_DET_MODEL,
+        "paddle_recognition_model": PADDLEOCR_REC_MODEL,
+        "paddle_cpu_threads": PADDLEOCR_CPU_THREADS,
+        "paddle_detection_limit_side_len": PADDLEOCR_DET_LIMIT_SIDE_LEN,
         "docs_url": "/docs",
         "endpoints": {
             "ocr_identify": "POST /api/v1/ocr-identify",
+            "ocr_layout": "POST /api/v1/ocr-layout",
             "translate": "POST /api/v1/translate",
             "health": "GET /api/v1/health",
         }
@@ -792,12 +935,17 @@ async def health():
         "load_error": _mh.load_error,
         "paddle_load_error": _paddle_ocr_error,
         "monkey_device": MONKEY_DEVICE,
-        "paddle_device": os.getenv("PADDLEOCR_DEVICE") or "auto",
+        "paddle_device": os.getenv("PADDLEOCR_DEVICE") or "cpu",
+        "paddle_detection_model": PADDLEOCR_DET_MODEL,
+        "paddle_recognition_model": PADDLEOCR_REC_MODEL,
+        "paddle_cpu_threads": PADDLEOCR_CPU_THREADS,
+        "paddle_detection_limit_side_len": PADDLEOCR_DET_LIMIT_SIDE_LEN,
         "cuda_available": torch.cuda.is_available(),
         "pdfium": HAS_PDFIUM,
         "pdfplumber": HAS_PDFPLUMBER,
         "parsing_dir": str(MONKEY_PARSING_DIR),
         "prompts_available": list(_ALL_PROMPT.keys()),
+        "translation_models": _opus_health_status(),
     }
 
 
@@ -819,8 +967,9 @@ async def ocr_identify(
     """
     Endpoint OCR utama.
 
-    MonkeyOCR supplies document text and layout; PaddleOCR supplies measured
-    character/word boxes. PaddleOCR also acts as a complete OCR fallback.
+    PaddleOCR supplies text and measured word boxes immediately. MonkeyOCR
+    layout parsing is a separate, optional request so slow CPU parsing cannot
+    prevent word boxes from appearing.
 
     Semua token difilter hanya Hanzi + Latin.
     """
@@ -858,14 +1007,8 @@ async def ocr_identify(
         else:
             img_w, img_h = img.width, img.height
             logger.info(f"PDF halaman {page} dirender: {img_w}x{img_h}px")
-            paddle_regions = _infer_paddle_word_regions(img)
-            records, _ = _infer_end2end(img) if _mh.is_loaded else ([], [])
-            layout_regions = _records_to_layout_regions(records, img_w, img_h)
-            if records:
-                all_tokens, full_text_parts = _records_to_tokens(
-                    records, img_w, img_h, paddle_regions
-                )
-            if not all_tokens and paddle_regions:
+            paddle_regions = await run_in_threadpool(_infer_paddle_word_regions, img)
+            if paddle_regions:
                 all_tokens, full_text_parts = _paddle_regions_to_tokens(
                     paddle_regions, img_w, img_h
                 )
@@ -889,19 +1032,13 @@ async def ocr_identify(
             img_w, img_h = 800, 1000
             logger.warning(f"Gagal membuka image: {exc}")
 
-        paddle_regions = _infer_paddle_word_regions(img)
-        records, _ = _infer_end2end(img) if _mh.is_loaded else ([], [])
-        layout_regions = _records_to_layout_regions(records, img_w, img_h)
-        if records:
-            all_tokens, full_text_parts = _records_to_tokens(
-                records, img_w, img_h, paddle_regions
-            )
-        if not all_tokens and paddle_regions:
+        paddle_regions = await run_in_threadpool(_infer_paddle_word_regions, img)
+        if paddle_regions:
             all_tokens, full_text_parts = _paddle_regions_to_tokens(
                 paddle_regions, img_w, img_h
             )
         elif not all_tokens:
-            logger.warning("Neither MonkeyOCR nor PaddleOCR produced text for this image")
+            logger.warning("PaddleOCR produced no text for this image")
 
     # Bangun blok respons
     blocks = []
@@ -910,7 +1047,7 @@ async def ocr_identify(
             "id": "block-main",
             "bbox": {"x": 0, "y": 0, "width": 100, "height": 100},
             "chineseText": " ".join(full_text_parts[:80]),
-            "indonesianTranslation": f"Hasil OCR: {_ocr_model_name()}",
+            "indonesianTranslation": "Hasil OCR: PaddleOCR word boxes",
             "tokens": all_tokens,
         })
 
@@ -924,7 +1061,7 @@ async def ocr_identify(
 
     return OCRResponse(
         status="success",
-        model=_ocr_model_name(),
+        model="PaddleOCR word boxes" if _paddle_ocr_model is not None else "PDF text layer",
         filename=filename,
         page=page,
         totalPages=total_pages,
@@ -934,8 +1071,50 @@ async def ocr_identify(
         blocks=blocks,
         layoutRegions=layout_regions,
         fullText=" ".join(full_text_parts),
-        modelLoaded=_mh.is_loaded or _paddle_ocr_model is not None,
+        modelLoaded=_paddle_ocr_model is not None,
+        error=(
+            _paddle_ocr_error or "PaddleOCR did not detect text in this file."
+            if not all_tokens else None
+        ),
     )
+
+
+@app.post("/api/v1/ocr-layout")
+async def ocr_layout(
+    file: UploadFile = File(...),
+    page: int = Form(default=1),
+):
+    """Run the slower MonkeyOCR layout parser independently of Paddle word boxes."""
+    content = await file.read()
+    filename = file.filename or "document"
+    is_pdf = filename.lower().endswith(".pdf") or (file.content_type or "").startswith("application/pdf")
+    if is_pdf:
+        img, total_pages = _pdf_page_to_pil(content, page)
+        if img is None:
+            return {"status": "error", "error": "Could not render this PDF page for MonkeyOCR."}
+    else:
+        try:
+            img = Image.open(io.BytesIO(content)).convert("RGB")
+            total_pages = 1
+        except Exception as exc:
+            return {"status": "error", "error": f"Could not open image: {exc}"}
+
+    if not _mh.is_loaded:
+        return {"status": "error", "error": _mh.load_error or "MonkeyOCR model is not loaded."}
+
+    try:
+        records, _ = await run_in_threadpool(_infer_end2end, img)
+        regions = _records_to_layout_regions(records, img.width, img.height)
+        return {
+            "status": "success",
+            "model": "MonkeyOCR v2",
+            "page": page,
+            "totalPages": total_pages,
+            "layoutRegions": regions,
+        }
+    except Exception as exc:
+        logger.exception("MonkeyOCR layout inference failed")
+        return {"status": "error", "error": str(exc)}
 
 
 def _build_translation_prompt(text: str, source_lang: str, target_lang: str) -> str:
@@ -1033,16 +1212,83 @@ def _online_translate_fallback(text: str, source_lang: str, target_lang: str) ->
     return text
 
 
-def _translate_chunk(text: str, source_lang: str, target_lang: str) -> str:
-    """Terjemahkan satu potongan teks dengan penanganan error."""
-    if not text or not text.strip():
-        return ""
-    if _mh.is_loaded:
+def _load_opus_translator(source_lang: str, target_lang: str) -> Tuple[Any, Any, str]:
+    pair = (source_lang, target_lang)
+    model_id, local_dir = _OPUS_MODELS[pair]
+    cache_key = f"{source_lang}-{target_lang}"
+    if cache_key in _opus_translators:
+        tokenizer, model = _opus_translators[cache_key]
+        return tokenizer, model, model_id
+
+    with _opus_lock:
+        if cache_key in _opus_translators:
+            tokenizer, model = _opus_translators[cache_key]
+            return tokenizer, model, model_id
+
+        local_weights = local_dir / "pytorch_model.bin"
+        if local_weights.is_file() and (local_dir / "config.json").is_file():
+            model_ref = str(local_dir)
+            local_only = True
+        else:
+            model_ref = model_id
+            local_only = os.getenv("HF_HUB_OFFLINE", "0").lower() in {"1", "true", "yes"}
+
         try:
-            return _generate_translation(text, source_lang, target_lang)
+            from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
+
+            logger.info(f"Loading local CPU translation model {model_id} from {model_ref}")
+            tokenizer = AutoTokenizer.from_pretrained(model_ref, local_files_only=local_only)
+            model = AutoModelForSeq2SeqLM.from_pretrained(model_ref, local_files_only=local_only)
+            model.to("cpu")
+            model.eval()
+            _opus_translators[cache_key] = (tokenizer, model)
+            _opus_load_errors.pop(cache_key, None)
+            logger.info(f"Loaded local CPU translation model {model_id}")
+            return tokenizer, model, model_id
+        except Exception as exc:
+            _opus_load_errors[cache_key] = str(exc)
+            raise
+
+
+def _translate_with_opus(text: str, source_lang: str, target_lang: str) -> Tuple[str, str]:
+    tokenizer, model, model_id = _load_opus_translator(source_lang, target_lang)
+    model_input = f">>cmn_Hans<< {text}" if (source_lang, target_lang) == ("en", "zh") else text
+    encoded = tokenizer(model_input, return_tensors="pt", truncation=True, max_length=512)
+    with torch.inference_mode():
+        generated = model.generate(
+            **encoded,
+            max_new_tokens=256,
+            num_beams=4,
+            early_stopping=True,
+        )
+    return tokenizer.decode(generated[0], skip_special_tokens=True).strip(), model_id
+
+
+def _translate_chunk_with_model(text: str, source_lang: str, target_lang: str) -> Tuple[str, str]:
+    """Translate using local OPUS-MT for zh/en, with graceful online fallbacks."""
+    if not text or not text.strip():
+        return "", "none"
+
+    source = source_lang.lower().split("-")[0]
+    target = target_lang.lower().split("-")[0]
+    pair = (source, target)
+    if pair in _OPUS_MODELS:
+        try:
+            return _translate_with_opus(text, source, target)
+        except Exception as exc:
+            logger.warning(f"Local OPUS-MT {source}-{target} unavailable; using fallback: {exc}")
+    elif _mh.is_loaded:
+        try:
+            return _generate_translation(text, source, target), "MonkeyOCRv2-B-Parsing"
         except Exception as exc:
             logger.warning(f"Local MonkeyOCR translation failed, using fallback: {exc}")
-    return _online_translate_fallback(text, source_lang, target_lang)
+
+    fallback = _online_translate_fallback(text, source, target)
+    return fallback, "Google Translate fallback" if fallback != text else "Source text (fallback unavailable)"
+
+
+def _translate_chunk(text: str, source_lang: str, target_lang: str) -> str:
+    return _translate_chunk_with_model(text, source_lang, target_lang)[0]
 
 
 @app.post("/api/v1/translate")
@@ -1061,13 +1307,15 @@ async def translate(
         source_lang = parts[0]
         target_lang = parts[1]
 
-    translated = _translate_chunk(text, source_lang, target_lang)
+    translated, model_name = await run_in_threadpool(
+        _translate_chunk_with_model, text, source_lang, target_lang
+    )
 
     return {
         "status": "success",
         "original": text,
         "translated": translated,
-        "model": "MonkeyOCRv2-B-Parsing" if _mh.is_loaded else "Neural-MT-Engine",
+        "model": model_name,
         "source_lang": source_lang,
         "target_lang": target_lang,
     }
@@ -1110,6 +1358,7 @@ async def translate_document(
     pages: List[Dict[str, Any]] = []
     full_original_parts: List[str] = []
     full_translated_parts: List[str] = []
+    models_used = set()
 
     try:
         with pdfplumber.open(io.BytesIO(content)) as pdf:
@@ -1134,7 +1383,13 @@ async def translate_document(
                 if buf:
                     chunks.append(buf)
 
-                translated_chunks = [_translate_chunk(c, source_lang, target_lang) for c in chunks]
+                translated_chunks = []
+                for chunk in chunks:
+                    translated, model_name = await run_in_threadpool(
+                        _translate_chunk_with_model, chunk, source_lang, target_lang
+                    )
+                    translated_chunks.append(translated)
+                    models_used.add(model_name)
                 page_translation = "\n".join(translated_chunks)
 
                 pages.append({
@@ -1155,7 +1410,7 @@ async def translate_document(
         return {
             "status": "error",
             "error": str(exc),
-            "model": "MonkeyOCRv2-B-Parsing (Local CPU)",
+            "model": "Helsinki-NLP OPUS-MT / fallback",
         }
 
     return {
@@ -1167,7 +1422,7 @@ async def translate_document(
         "pages": pages,
         "full_original": "\n\n".join(full_original_parts),
         "full_translated": "\n\n".join(full_translated_parts),
-        "model": "MonkeyOCRv2-B-Parsing (Local CPU)",
+        "model": ", ".join(sorted(models_used)) or "No translation chunks",
     }
 
 

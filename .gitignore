@@ -22,6 +22,8 @@ ENV/
 # Model weights (too large for git — download separately)
 model_weight/
 /vendor/MonkeyOCRv2/
+/models/opus-mt-zh-en/
+/models/opus-mt-en-zh/
 *.pth
 *.bin
 *.safetensors

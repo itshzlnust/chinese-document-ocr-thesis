@@ -38,6 +38,7 @@ export const DocumentReader: React.FC<DocumentReaderProps> = ({
 
   // Bounding boxes are NOT shown until the user triggers "Identify Characters"
   const [isIdentifying, setIsIdentifying] = useState(false);
+  const [isAnalyzingLayout, setIsAnalyzingLayout] = useState(false);
 
   // Total word-level tokens detected in current document
   const totalTokens = selectedDoc
@@ -96,14 +97,52 @@ export const DocumentReader: React.FC<DocumentReaderProps> = ({
     }
   };
 
-  const handleTriggerIdentify = () => {
-    if (!selectedDoc) return;
+  const handleRescanOCR = async () => {
+    if (!selectedDoc?.fileObj) return;
     setIsLoading(true);
-    setLoadingText('Detecting Characters & Scanning Word-Level Bounding Boxes...');
-    setTimeout(() => {
-      setIsIdentifying(true);
+    setLoadingText('Running PaddleOCR and detecting word bounding boxes...');
+    try {
+      const refreshedDoc = await OCREngine.processCustomDocument(
+        selectedDoc.fileObj,
+        selectedDoc.pdfPageNumber || 1
+      );
+      setSelectedDoc(refreshedDoc);
+      setIsIdentifying(refreshedDoc.blocks.some((block) => block.tokens.length > 0));
+    } catch (error) {
+      console.error('OCR re-scan failed:', error);
+      setSelectedDoc({
+        ...selectedDoc,
+        ocrError: 'OCR re-scan failed. Check the local backend and try again.',
+      });
+      setIsIdentifying(false);
+    } finally {
       setIsLoading(false);
-    }, 500);
+    }
+  };
+
+  const handleShowBoxes = () => {
+    if (!selectedDoc) return;
+    if (totalTokens > 0 || (selectedDoc.layoutRegions?.length ?? 0) > 0) {
+      setIsIdentifying(true);
+      return;
+    }
+    void handleRescanOCR();
+  };
+
+  const handleAnalyzeLayout = async () => {
+    if (!selectedDoc?.fileObj || isAnalyzingLayout) return;
+    setIsAnalyzingLayout(true);
+    setSelectedDoc({ ...selectedDoc, layoutError: undefined });
+    const result = await OCREngine.analyzeLayout(
+      selectedDoc.fileObj,
+      selectedDoc.pdfPageNumber || 1
+    );
+    setSelectedDoc((current) => current ? {
+      ...current,
+      layoutRegions: result.regions,
+      layoutError: result.error,
+    } : current);
+    setIsAnalyzingLayout(false);
   };
 
   const handleClearDocument = () => {
@@ -186,7 +225,7 @@ export const DocumentReader: React.FC<DocumentReaderProps> = ({
             <>
               {/* Identify Characters Action Button */}
               <button
-                onClick={handleTriggerIdentify}
+                onClick={isIdentifying ? handleRescanOCR : handleShowBoxes}
                 className={`px-3.5 py-1.5 rounded-xl border text-xs font-bold flex items-center space-x-1.5 transition-all shadow-lg ${
                   isIdentifying
                     ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300 shadow-emerald-950/40'
@@ -384,7 +423,7 @@ export const DocumentReader: React.FC<DocumentReaderProps> = ({
                     <CheckCircle2 className="w-4 h-4 text-emerald-400" />
                     <span>Document loaded. Click button to show detected boxes:</span>
                     <button
-                      onClick={handleTriggerIdentify}
+                      onClick={handleShowBoxes}
                       className="px-3 py-1 rounded-full bg-slate-100 hover:bg-white text-slate-900 font-bold text-xs flex items-center space-x-1 shadow-md transition-all hover:scale-105"
                     >
                       <Search className="w-3 h-3 text-slate-900" />
@@ -394,7 +433,14 @@ export const DocumentReader: React.FC<DocumentReaderProps> = ({
                 ) : (
                   <>
                     <XCircle className="w-4 h-4 text-amber-400" />
-                    <span>No text detected. Check that the OCR backend is running, then upload again.</span>
+                    <span>{selectedDoc.ocrError || 'No text was detected. Check that the local OCR backend is running.'}</span>
+                    <button
+                      onClick={() => void handleRescanOCR()}
+                      disabled={isLoading || !selectedDoc.fileObj}
+                      className="px-3 py-1 rounded-full bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-amber-200 font-bold text-xs disabled:opacity-50"
+                    >
+                      Retry OCR
+                    </button>
                   </>
                 )
               ) : (
@@ -405,7 +451,22 @@ export const DocumentReader: React.FC<DocumentReaderProps> = ({
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     {selectedDoc.layoutRegions?.length ?? 0} Layout Boxes · {totalTokens} Word Boxes Active
                   </span>
+                  {selectedDoc.fileObj && (selectedDoc.layoutRegions?.length ?? 0) === 0 && (
+                    <button
+                      onClick={() => void handleAnalyzeLayout()}
+                      disabled={isAnalyzingLayout}
+                      className="px-3 py-1 rounded-full bg-indigo-400/15 hover:bg-indigo-400/25 border border-indigo-400/40 text-indigo-200 font-bold text-xs disabled:opacity-60"
+                      title="Run the slower MonkeyOCR layout parser while keeping PaddleOCR word boxes visible"
+                    >
+                      {isAnalyzingLayout ? 'MonkeyOCR layout running…' : 'Analyze layout (MonkeyOCR)'}
+                    </button>
+                  )}
                 </>
+              )}
+              {selectedDoc.layoutError && (
+                <span className="max-w-[260px] text-amber-300" title={selectedDoc.layoutError}>
+                  {selectedDoc.layoutError}
+                </span>
               )}
             </div>
 

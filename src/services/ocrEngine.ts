@@ -48,6 +48,14 @@ export class OCREngine {
       pdfPageNumber: pageNum,
       pdfTotalPages,
       fileObj: file,
+      ocrError: blocksToUse.length === 0 && layoutRegions.length === 0
+        ? ocrResult.error || 'PaddleOCR did not return any text boxes.'
+        : undefined,
+      ocrModel: ocrResult.model,
     };
+  }
+
+  public static async analyzeLayout(file: File, pageNum = 1) {
+    return MonkeyOCRService.analyzeLayout(file, pageNum);
   }
 }

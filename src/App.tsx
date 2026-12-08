@@ -66,6 +66,7 @@ export const App: React.FC = () => {
     let resolvedToken = token;
     if (isChinese) {
       const freshDict = getDictionaryEntry(token.chinese);
+      const hasCcedictEntry = token.dictionarySource === 'CC-CEDICT';
       const tokenGrammar = token.grammarNotes?.trim();
       const dictionaryGrammar = freshDict.grammarNotes?.trim();
       const tokenHasSpecificGrammar =
@@ -75,9 +76,11 @@ export const App: React.FC = () => {
       resolvedToken = {
         ...freshDict,
         ...token,
-        pinyin: freshDict.pinyin || token.pinyin,
+        pinyin: hasCcedictEntry ? token.pinyin : freshDict.pinyin || token.pinyin,
         radical: freshDict.radical || token.radical,
-        englishDef: freshDict.englishDef && !freshDict.englishDef.startsWith('Chinese vocabulary item:')
+        englishDef: hasCcedictEntry
+          ? token.englishDef
+          : freshDict.englishDef && !freshDict.englishDef.startsWith('Chinese vocabulary item:')
           ? freshDict.englishDef
           : token.englishDef || freshDict.englishDef,
         grammarNotes: tokenHasSpecificGrammar

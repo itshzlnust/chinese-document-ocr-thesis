@@ -9,6 +9,8 @@ export interface MonkeyOCRServerConfig {
 export interface OCRScanResult {
   blocks: DocumentBlock[];
   layoutRegions: DocumentLayoutRegion[];
+  error?: string;
+  model?: string;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -39,7 +41,7 @@ const shouldIncludeToken = (text: string): boolean => {
 };
 
 export class MonkeyOCRService {
-  private static apiUrl = 'http://localhost:8000/api/v1/ocr-identify';
+  private static apiUrl = 'http://127.0.0.1:8000/api/v1/ocr-identify';
 
   public static setApiUrl(url: string) {
     this.apiUrl = url;
@@ -50,12 +52,11 @@ export class MonkeyOCRService {
   }
 
   /**
-   * Primary OCR detection method powered by MonkeyOCR v2 model engine.
-   * Attempts to call live Python PyTorch backend (http://localhost:8000).
-   * If server is offline and file is a custom upload, returns empty array so
-   * searchable PDFs can fall back to their embedded PDF.js text layer.
+   * Gets PaddleOCR word boxes from the local Python backend. MonkeyOCR layout
+   * analysis runs separately so slow parsing cannot block the word boxes.
    */
   public static async identifyDocument(file: File, pageNum = 1): Promise<OCRScanResult> {
+    let requestError: string | undefined;
     try {
       const formData = new FormData();
       formData.append('file', file);
@@ -83,11 +84,22 @@ export class MonkeyOCRService {
           return {
             blocks: filtered,
             layoutRegions: Array.isArray(data.layoutRegions) ? data.layoutRegions : [],
+            error: data.error || undefined,
+            model: data.model || undefined,
           };
         }
       }
-    } catch (e) {
-      console.info('MonkeyOCR v2 backend unavailable — searchable PDFs can use their embedded PDF text layer.');
+      return {
+        blocks: [],
+        layoutRegions: [],
+        error: `OCR backend returned HTTP ${response.status}. Check server.py and retry.`,
+      };
+    } catch (error) {
+      const timedOut = error instanceof DOMException && error.name === 'AbortError';
+      console.info('PaddleOCR backend request failed.', error);
+      requestError = timedOut
+        ? 'PaddleOCR timed out. Try a smaller image or check that the CPU server is still responding.'
+        : 'Cannot connect to the local OCR backend at http://127.0.0.1:8000. Start server.py and retry.';
     }
 
     // Only return hardcoded sample blocks if the file is one of the built-in demo samples
@@ -100,7 +112,39 @@ export class MonkeyOCRService {
     }
 
     // For custom uploads, return [] so searchable PDFs can use PDF.js text extraction.
-    return { blocks: [], layoutRegions: [] };
+    return { blocks: [], layoutRegions: [], error: requestError };
+  }
+
+  public static async analyzeLayout(file: File, pageNum = 1): Promise<{ regions: DocumentLayoutRegion[]; error?: string }> {
+    const endpoint = this.apiUrl.replace(/\/ocr-identify\/?$/, '/ocr-layout');
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('page', pageNum.toString());
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 900_000);
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        body: formData,
+        signal: controller.signal,
+      });
+      const data = await response.json();
+      if (!response.ok || data.status !== 'success') {
+        return { regions: [], error: data.error || `MonkeyOCR layout request failed (${response.status}).` };
+      }
+      return { regions: Array.isArray(data.layoutRegions) ? data.layoutRegions : [] };
+    } catch (error) {
+      const timedOut = error instanceof DOMException && error.name === 'AbortError';
+      return {
+        regions: [],
+        error: timedOut
+          ? 'MonkeyOCR layout analysis timed out. PaddleOCR word boxes are still available.'
+          : 'Cannot reach the MonkeyOCR backend. Start server.py and retry.',
+      };
+    } finally {
+      clearTimeout(timeoutId);
+    }
   }
 
   /**

@@ -68,10 +68,12 @@ export const HoverPopup: React.FC<HoverPopupProps> = ({
   const activeChar = hanziChars[charIndex] ?? token.chinese.charAt(0);
 
   // Accurate Pinyin resolution (strictly eliminates 'zì zì')
-  const displayPinyin =
-    token.pinyin && token.pinyin !== 'zì zì' && token.pinyin !== 'zì' && !token.pinyin.includes('zì zì')
-      ? token.pinyin
-      : getAccuratePinyin(token.chinese);
+  const isPlaceholderPinyin =
+    !token.pinyin ||
+    /^\(OCR output\)$/i.test(token.pinyin) ||
+    token.pinyin === 'zì' ||
+    token.pinyin === 'zì zì';
+  const displayPinyin = isPlaceholderPinyin ? getAccuratePinyin(token.chinese) : token.pinyin;
 
   // HanziVG stroke data with real stroke paths
   const [strokeData, setStrokeData] = useState<HanziStrokeData>(() =>
@@ -134,6 +136,7 @@ export const HoverPopup: React.FC<HoverPopupProps> = ({
     const isGeneric =
       !rawDef ||
       rawDef.startsWith('Chinese vocabulary item:') ||
+      rawDef.startsWith('Chinese text detected:') ||
       rawDef.startsWith('Definition of') ||
       rawDef.startsWith('Arti kosakata');
 
@@ -528,7 +531,7 @@ export const HoverPopup: React.FC<HoverPopupProps> = ({
                   className="p-3 rounded-xl space-y-1 bg-slate-900/80 border border-slate-800"
                 >
                   <span className="text-[9px] font-semibold text-rose-400 uppercase tracking-wider flex items-center justify-between">
-                    <span>English Definition (CC-CEDICT)</span>
+                    <span>English Definition ({token.dictionarySource || 'Local dictionary'})</span>
                     <span className="text-slate-500 font-mono text-[10px]">{displayPinyin}</span>
                   </span>
                   <p className="text-sm font-semibold text-slate-100 leading-relaxed break-words">

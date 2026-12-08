@@ -2,6 +2,42 @@ import { WordInfo } from '../types';
 import { CHARACTER_RADICALS_MAP } from './hanzivg_data';
 
 export const DICTIONARY_DATABASE: Record<string, WordInfo> = {
+  '你好': {
+    id: 'cedict-nihao',
+    chinese: '你好',
+    pinyin: 'nǐ hǎo',
+    hskLevel: 1,
+    radical: '',
+    indonesianDef: 'Halo; hai; apa kabar?',
+    englishDef: 'Hello; hi.',
+    grammarNotes: 'Common greeting. Literally, “you good”.',
+    dictionarySource: 'CC-CEDICT',
+    examples: [{ id: 'cedict-nihao-ex1', chinese: '你好！', pinyin: 'Nǐ hǎo!', indonesian: 'Halo!', english: 'Hello!' }],
+  },
+  '你': {
+    id: 'cedict-ni',
+    chinese: '你',
+    pinyin: 'nǐ',
+    hskLevel: 1,
+    radical: '',
+    indonesianDef: 'Kamu; engkau.',
+    englishDef: 'You (informal, singular).',
+    grammarNotes: 'Informal second-person pronoun.',
+    dictionarySource: 'CC-CEDICT',
+    examples: [],
+  },
+  '好': {
+    id: 'cedict-hao',
+    chinese: '好',
+    pinyin: 'hǎo',
+    hskLevel: 1,
+    radical: '',
+    indonesianDef: 'Baik; bagus; menyenangkan.',
+    englishDef: 'Good; well; fine; kind; easy to; very; so.',
+    grammarNotes: 'Common adjective/adverb. The pronunciation and sense can change by context.',
+    dictionarySource: 'CC-CEDICT',
+    examples: [],
+  },
   // ── ACADEMIC DOCUMENT VOCABULARY (LEXIDOC THESIS PROPOSAL) ──
   '基于': {
     id: 'dict-jiyu',
@@ -1054,19 +1090,7 @@ export function getDictionaryEntry(chinese: string): WordInfo {
     return DICTIONARY_DATABASE[clean];
   }
 
-  // 2. Multi-character sub-match
-  if (clean.length > 2) {
-    const sub = clean.slice(0, 2);
-    if (DICTIONARY_DATABASE[sub]) {
-      return {
-        ...DICTIONARY_DATABASE[sub],
-        chinese: clean,
-        pinyin: getAccuratePinyin(clean),
-      };
-    }
-  }
-
-  // 3. First-character lookup
+  // 2. First-character lookup
   const firstChar = clean.charAt(0);
   const radical = CHARACTER_RADICALS_MAP[firstChar] || '部首 (Radical)';
   const pinyin = getAccuratePinyin(clean);

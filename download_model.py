@@ -41,11 +41,26 @@ MODELS = {
     },
 }
 
+TRANSLATION_MODELS = {
+    "opus-mt-zh-en": "Helsinki-NLP/opus-mt-zh-en",
+    "opus-mt-en-zh": "Helsinki-NLP/opus-mt-en-zh",
+}
 
-def download_huggingface(model_id: str, save_dir: str):
+TRANSLATION_MODEL_FILES = [
+    "config.json",
+    "generation_config.json",
+    "pytorch_model.bin",
+    "source.spm",
+    "target.spm",
+    "tokenizer_config.json",
+    "vocab.json",
+]
+
+
+def download_huggingface(model_id: str, save_dir: str, allow_patterns=None):
     from huggingface_hub import snapshot_download
     print(f"Downloading {model_id} from HuggingFace -> {save_dir}")
-    snapshot_download(repo_id=model_id, local_dir=save_dir)
+    snapshot_download(repo_id=model_id, local_dir=save_dir, allow_patterns=allow_patterns)
     print(f"Done: {save_dir}")
 
 
@@ -66,9 +81,10 @@ def download_modelscope(model_id: str, save_dir: str):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Download MonkeyOCR v2 parsing model weights")
-    parser.add_argument("-n", "--name", required=True, choices=list(MODELS.keys()),
-                        help="Nama model yang akan didownload")
+    parser = argparse.ArgumentParser(description="Download MonkeyOCRv2 or local OPUS-MT model weights")
+    parser.add_argument("-n", "--name", required=True,
+                        choices=[*MODELS.keys(), *TRANSLATION_MODELS.keys()],
+                        help="Model name to download")
     parser.add_argument("-t", "--type", default="modelscope",
                         choices=["huggingface", "modelscope"],
                         help="Sumber download (default: modelscope)")
@@ -76,9 +92,16 @@ if __name__ == "__main__":
                         help="Direktori output (default: <MONKEYOCR_REPO>/model_weight)")
     args = parser.parse_args()
 
-    info = MODELS[args.name]
-    output_dir = Path(args.output).expanduser().resolve() if args.output else DEFAULT_MONKEYOCR_REPO / "model_weight"
-    save_path = str(output_dir / args.name)
+    is_translation_model = args.name in TRANSLATION_MODELS
+    if is_translation_model:
+        model_id = TRANSLATION_MODELS[args.name]
+        output_dir = Path(args.output).expanduser().resolve() if args.output else APP_ROOT / "models"
+        save_path = str(output_dir / args.name)
+    else:
+        info = MODELS[args.name]
+        model_id = info[args.type]
+        output_dir = Path(args.output).expanduser().resolve() if args.output else DEFAULT_MONKEYOCR_REPO / "model_weight"
+        save_path = str(output_dir / args.name)
     Path(save_path).mkdir(parents=True, exist_ok=True)
 
     print("\n--------------------------------------------------")
@@ -87,10 +110,14 @@ if __name__ == "__main__":
     print(f"Output : {save_path}")
     print("--------------------------------------------------\n")
 
-    if args.type == "modelscope":
+    if is_translation_model:
+        if args.type == "modelscope":
+            print("OPUS-MT is hosted on Hugging Face; using the Hugging Face downloader.")
+        download_huggingface(model_id, save_path, allow_patterns=TRANSLATION_MODEL_FILES)
+    elif args.type == "modelscope":
         download_modelscope(info["modelscope"], save_path)
     else:
-        download_huggingface(info["huggingface"], save_path)
+        download_huggingface(model_id, save_path)
 
     print("\nModel siap digunakan!")
     print("Jalankan server: python server.py")

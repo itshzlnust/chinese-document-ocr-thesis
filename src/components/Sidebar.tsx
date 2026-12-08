@@ -24,6 +24,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const [backendOnline, setBackendOnline] = useState(false);
   const [ocrModelLoaded, setOcrModelLoaded] = useState(false);
+  const [layoutModelLoaded, setLayoutModelLoaded] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -37,11 +38,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
         const health = await response.json();
         if (!isMounted) return;
         setBackendOnline(true);
-        setOcrModelLoaded(Boolean(health.model_loaded));
+        setOcrModelLoaded(Boolean(health.paddle_model_loaded));
+        setLayoutModelLoaded(Boolean(health.monkey_model_loaded));
       } catch {
         if (!isMounted) return;
         setBackendOnline(false);
         setOcrModelLoaded(false);
+        setLayoutModelLoaded(false);
       }
     };
 
@@ -219,14 +222,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </span>
             </div>
             <div className="text-[11px] text-slate-400">
-              • OCR: <strong className="text-slate-200">MonkeyOCR v2</strong>
+              • OCR: <strong className="text-slate-200">PaddleOCR word boxes</strong>
               <span className={ocrModelLoaded ? 'text-emerald-400' : 'text-amber-300'}>
-                {ocrModelLoaded ? ' · Model loaded' : backendOnline ? ' · Model not loaded' : ' · Backend offline'}
+                {ocrModelLoaded ? ' Model loaded' : backendOnline ? ' Loads on first scan' : ' Backend offline'}
+              </span>
+            </div>
+            <div className="text-[11px] text-slate-400">
+              Layout: <strong className="text-slate-200">MonkeyOCR v2</strong>
+              <span className={layoutModelLoaded ? 'text-emerald-400' : 'text-amber-300'}>
+                {layoutModelLoaded ? ' Optional layout analysis' : backendOnline ? ' Model unavailable' : ' Backend offline'}
               </span>
             </div>
             <div className="text-[11px] text-slate-400">
               • NMT: <strong className="text-slate-200">OPUS-MT (zh ⇄ en)</strong>
-              <span className="text-slate-500"> · backend or cloud fallback</span>
+              <span className="text-slate-500"> local CPU, cloud fallback</span>
             </div>
             <div className="text-[11px] text-slate-400">
               • Memory: <strong className="text-slate-200">SM2 prototype</strong>

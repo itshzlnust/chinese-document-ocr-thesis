@@ -30,6 +30,7 @@ export interface WordInfo {
   englishDef: string;
   grammarNotes: string;
   examples: ExampleSentence[];
+  dictionarySource?: string;
   strokeData?: HanziStrokeData;
   bbox?: BoundingBox;
 }
@@ -71,6 +72,9 @@ export interface OCRDocument {
   pdfPageNumber?: number;
   pdfTotalPages?: number;
   fileObj?: File;
+  ocrError?: string;
+  ocrModel?: string;
+  layoutError?: string;
 }
 
 export interface Flashcard {

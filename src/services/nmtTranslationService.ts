@@ -102,7 +102,7 @@ export type DocumentProgressCallback = (progress: {
   stage: 'reading' | 'translating' | 'formatting' | 'done';
 }) => void;
 
-const API_BASE = 'http://localhost:8000/api/v1';
+const API_BASE = 'http://127.0.0.1:8000/api/v1';
 
 export class NMTTranslationService {
   private static cache = new Map<string, TranslationResult>();
@@ -230,14 +230,19 @@ export class NMTTranslationService {
       fd.append('direction', direction);
 
       const ctrl = new AbortController();
-      const timeout = setTimeout(() => ctrl.abort(), 3000);
+      // First use may need to load a local Marian model into CPU memory.
+      const timeout = setTimeout(() => ctrl.abort(), 180_000);
 
-      const res = await fetch(`${API_BASE}/translate`, {
-        method: 'POST',
-        body: fd,
-        signal: ctrl.signal,
-      });
-      clearTimeout(timeout);
+      let res: Response;
+      try {
+        res = await fetch(`${API_BASE}/translate`, {
+          method: 'POST',
+          body: fd,
+          signal: ctrl.signal,
+        });
+      } finally {
+        clearTimeout(timeout);
+      }
 
       if (res.ok) {
         const data = await res.json();
@@ -924,8 +929,8 @@ export class NMTTranslationService {
         return {
           online: true,
           model: d.model ?? 'MonkeyOCR-Backend',
-          zhEnLoaded: d.model_loaded ?? false,
-          enZhLoaded: d.model_loaded ?? false,
+          zhEnLoaded: Boolean(d.translation_models?.zh_en_loaded),
+          enZhLoaded: Boolean(d.translation_models?.en_zh_loaded),
         };
       }
     } catch {

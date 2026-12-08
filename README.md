@@ -55,10 +55,10 @@ $env:MONKEYOCR_REPO = 'D:\models\MonkeyOCRv2'
 ```bash
 py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\python.exe -m pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cpu
+.\.venv\Scripts\python.exe -m pip install torch==2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cpu
 ```
 
-The CPU runner uses `float32` by default. No Flash Attention package is required for this setup.
+PyTorch 2.6.0 is required to load the OPUS-MT PyTorch checkpoints with the safe `torch.load` behavior. This CPU install uses `float32` by default; no Flash Attention package is required.
 
 ### 3. Install PaddlePaddle and project dependencies
 
@@ -74,7 +74,7 @@ Install one PaddlePaddle build that matches the computer (CPU or GPU), then inst
 
 For a GPU PaddlePaddle build, use the matching command from the [PaddlePaddle install guide](https://www.paddlepaddle.org.cn/install/quick) instead of installing the CPU package. Do not install CPU and GPU builds together.
 
-PaddleOCR is initialized on the first OCR request. It supplies measured character or word boxes. MonkeyOCR provides page text and element layout; the reader draws blue text-region boxes, green figure/chart boxes, and amber table boxes, with PaddleOCR's interactive word boxes over them. Matching tokens use PaddleOCR geometry, and unmatched tokens retain the MonkeyOCR layout box. PaddleOCR can also provide OCR text when MonkeyOCR is unavailable. The browser PDF text layer remains available for searchable PDFs. Tesseract is not used.
+PaddleOCR is initialized on the first OCR request with PP-OCRv6 small detection and recognition models, four CPU threads, and a 1280-pixel detector limit. These settings keep CPU scans responsive while preserving measured word boxes. Override them with `PADDLEOCR_DET_MODEL`, `PADDLEOCR_REC_MODEL`, `PADDLEOCR_CPU_THREADS`, or `PADDLEOCR_DET_LIMIT_SIDE_LEN` when needed. MonkeyOCR layout analysis is available separately from the reader after word boxes appear; this keeps its slower CPU parsing from holding up PaddleOCR results. The reader draws blue text-region boxes, green figure/chart boxes, and amber table boxes, with PaddleOCR word boxes above them. Searchable PDFs can also use their embedded PDF text layer. Tesseract is not used.
 
 ### 4. Download a parsing checkpoint
 
@@ -87,6 +87,19 @@ Run from the app root. The downloader writes weights into `vendor/MonkeyOCRv2/mo
 # Smaller parsing model
 .\.venv\Scripts\python.exe download_model.py --name MonkeyOCRv2-S-Parsing --type huggingface
 ```
+
+### 5. Download both local OPUS-MT translation models
+
+These are separate CPU-friendly translation checkpoints for Chinese → English and English → Simplified Chinese. Download them before going offline; the app also attempts to fetch a missing model on its first translation request.
+
+```powershell
+.\.venv\Scripts\python.exe download_model.py --name opus-mt-zh-en --type huggingface
+.\.venv\Scripts\python.exe download_model.py --name opus-mt-en-zh --type huggingface
+```
+
+English → Chinese uses the `cmn_Hans` target-language prefix required by the model. The base models are OPUS-MT releases, not thesis-specific fine-tunes. Community fine-tunes exist, but use a domain fine-tune only after checking its training data and license. See the model cards for [zh → en](https://huggingface.co/Helsinki-NLP/opus-mt-zh-en) and [en → zh](https://huggingface.co/Helsinki-NLP/opus-mt-en-zh).
+
+The bundled `data/cedict_ts.u8.gz` dictionary is CC-CEDICT data. Its source and share-alike license are documented in [data/CC-CEDICT-LICENSE.md](data/CC-CEDICT-LICENSE.md).
 
 Use `--type modelscope` if that source is faster, and install `modelscope` in the same environment first.
 
@@ -106,8 +119,9 @@ Then start the frontend from another terminal with `npm install` and `npm run de
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `POST` | `/api/v1/ocr-identify` | Upload file → get Hanzi/EN bounding boxes |
-| `POST` | `/api/v1/translate` | ZH → ID translation |
+| `POST` | `/api/v1/ocr-identify` | Upload file → get PaddleOCR text and word boxes |
+| `POST` | `/api/v1/ocr-layout` | Upload file → get MonkeyOCR page-layout regions |
+| `POST` | `/api/v1/translate` | Local OPUS-MT ZH ⇄ EN translation |
 | `GET` | `/api/v1/health` | Server + model status |
 
 ---
