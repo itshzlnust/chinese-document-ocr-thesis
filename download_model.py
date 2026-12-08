@@ -1,21 +1,27 @@
 #!/usr/bin/env python3
 """
-Download MonkeyOCR v2 model weights.
+Download MonkeyOCRv2 document parsing model weights.
 
 Usage:
-    # Dari ModelScope (recommended untuk koneksi Indonesia):
-    python download_model.py -t modelscope -n MonkeyOCRv2-B
+    # Hugging Face:
+    python download_model.py --type huggingface --name MonkeyOCRv2-B-Parsing
 
-    # Dari HuggingFace:
-    python download_model.py -n MonkeyOCRv2-B
+    # ModelScope:
+    python download_model.py --type modelscope --name MonkeyOCRv2-B-Parsing
 
 Setelah download, model tersimpan di:
-    ./model_weight/MonkeyOCRv2-B/
+    ./vendor/MonkeyOCRv2/model_weight/MonkeyOCRv2-B-Parsing/
 """
 import argparse
 import os
 import sys
 from pathlib import Path
+
+APP_ROOT = Path(__file__).resolve().parent
+DEFAULT_MONKEYOCR_REPO = Path(os.getenv(
+    "MONKEYOCR_REPO",
+    str(APP_ROOT / "vendor" / "MonkeyOCRv2"),
+)).expanduser().resolve()
 
 # Force UTF-8 stdout encoding for Windows compatibility
 if hasattr(sys.stdout, 'reconfigure'):
@@ -25,17 +31,13 @@ if hasattr(sys.stdout, 'reconfigure'):
         pass
 
 MODELS = {
-    "MonkeyOCRv2-B": {
-        "huggingface": "zenosai/MonkeyOCRv2-B",
-        "modelscope":  "zenosai/MonkeyOCRv2-B",
+    "MonkeyOCRv2-B-Parsing": {
+        "huggingface": "zenosai/MonkeyOCRv2-B-Parsing",
+        "modelscope":  "zenosai/MonkeyOCRv2-B-Parsing",
     },
-    "MonkeyOCRv2-S": {
-        "huggingface": "zenosai/MonkeyOCRv2-S",
-        "modelscope":  "zenosai/MonkeyOCRv2-S",
-    },
-    "MonkeyOCRv2-AS": {
-        "huggingface": "zenosai/MonkeyOCRv2-AS",
-        "modelscope":  "zenosai/MonkeyOCRv2-AS",
+    "MonkeyOCRv2-S-Parsing": {
+        "huggingface": "zenosai/MonkeyOCRv2-S-Parsing",
+        "modelscope":  "zenosai/MonkeyOCRv2-S-Parsing",
     },
 }
 
@@ -48,10 +50,7 @@ def download_huggingface(model_id: str, save_dir: str):
 
 
 def download_modelscope(model_id: str, save_dir: str):
-    """
-    Download MonkeyOCR v2-B dari ModelScope.
-    ModelScope lebih cepat dari China/SEA dibanding HuggingFace.
-    """
+    """Download one parsing checkpoint from ModelScope, with HF fallback."""
     try:
         from modelscope.hub.snapshot_download import snapshot_download as ms_dl
         print(f"Downloading {model_id} from ModelScope -> {save_dir}")
@@ -67,18 +66,19 @@ def download_modelscope(model_id: str, save_dir: str):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Download MonkeyOCR v2 model weights")
+    parser = argparse.ArgumentParser(description="Download MonkeyOCR v2 parsing model weights")
     parser.add_argument("-n", "--name", required=True, choices=list(MODELS.keys()),
                         help="Nama model yang akan didownload")
     parser.add_argument("-t", "--type", default="modelscope",
                         choices=["huggingface", "modelscope"],
                         help="Sumber download (default: modelscope)")
-    parser.add_argument("-o", "--output", default="./model_weight",
-                        help="Direktori output (default: ./model_weight)")
+    parser.add_argument("-o", "--output", default=None,
+                        help="Direktori output (default: <MONKEYOCR_REPO>/model_weight)")
     args = parser.parse_args()
 
     info = MODELS[args.name]
-    save_path = str(Path(args.output) / args.name)
+    output_dir = Path(args.output).expanduser().resolve() if args.output else DEFAULT_MONKEYOCR_REPO / "model_weight"
+    save_path = str(output_dir / args.name)
     Path(save_path).mkdir(parents=True, exist_ok=True)
 
     print("\n--------------------------------------------------")

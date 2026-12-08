@@ -1,4 +1,4 @@
-import { OCRDocument, DocumentBlock } from '../types';
+import { OCRDocument, DocumentBlock, DocumentLayoutRegion } from '../types';
 import { PDFRendererService } from './pdfRenderer';
 import { MonkeyOCRService } from './monkeyOcrService';
 import { OCRScannerService } from './ocrScanner';
@@ -22,20 +22,16 @@ export class OCREngine {
     }
 
     let blocksToUse: DocumentBlock[] = [];
+    let layoutRegions: DocumentLayoutRegion[] = [];
 
-    // Step 1: For PDFs, attempt PDF.js real word-level text layer extraction
-    if (isPdf) {
+    // Prefer the MonkeyOCR + PaddleOCR backend so boxes come from Paddle for both PDFs and images.
+    const ocrResult = await MonkeyOCRService.identifyDocument(file, pageNum);
+    blocksToUse = ocrResult.blocks;
+    layoutRegions = ocrResult.layoutRegions;
+
+    // If the backend is unavailable, digital PDFs can still use their embedded text layer.
+    if (isPdf && (blocksToUse.length === 0 || blocksToUse[0].tokens.length === 0)) {
       blocksToUse = await OCRScannerService.scanPDFDocument(file, pageNum);
-    }
-
-    // Step 2: If PDF has no text layer or file is image, call MonkeyOCR v2 backend / layout vision service
-    if (blocksToUse.length === 0 || blocksToUse[0].tokens.length === 0) {
-      blocksToUse = await MonkeyOCRService.identifyDocument(file, pageNum);
-    }
-
-    // Step 3: If still empty, run client-side word-level Tesseract OCR scan
-    if (blocksToUse.length === 0 || blocksToUse[0].tokens.length === 0) {
-      blocksToUse = await OCRScannerService.scanImageWithTesseract(imageUrl);
     }
 
     return {
@@ -46,6 +42,7 @@ export class OCREngine {
       width: 1000,
       height: 1200,
       blocks: blocksToUse,
+      layoutRegions,
       fullChineseText: blocksToUse.map((b) => b.chineseText).join(' '),
       fullIndonesianText: `Word-level OCR Terjemahan Dokumen "${file.name}"`,
       pdfPageNumber: pageNum,

@@ -32,49 +32,73 @@ npm run dev
 
 ### Requirements
 - Python 3.11
-- NVIDIA GPU (CUDA 12.6) recommended
-- Conda or virtualenv
+- Git
+- CPU is supported; a GPU can be configured separately
+- Enough memory and disk for the model weights and Python dependencies
 
-### 1. Create Environment
+### 1. Get the MonkeyOCRv2 parser
+
+The application uses the **MonkeyOCRv2-B-Parsing** document parser. This is distinct from the smaller MonkeyOCRv2 vision encoder. Clone the upstream parser into the default location:
 
 ```bash
-conda create -n MonkeyOCRv2 python=3.11
-conda activate MonkeyOCRv2
+git clone https://github.com/Yuliang-Liu/MonkeyOCRv2.git vendor/MonkeyOCRv2
 ```
 
-### 2. Install PyTorch (CUDA 12.6)
+If the clone is elsewhere, set `MONKEYOCR_REPO` to its path before starting the backend. In PowerShell:
 
-```bash
-pip install torch==2.8.0 torchvision==0.21.0 torchaudio==2.6.0 \
-    --index-url https://download.pytorch.org/whl/cu126
+```powershell
+$env:MONKEYOCR_REPO = 'D:\models\MonkeyOCRv2'
 ```
 
-### 3. Install Dependencies
+### 2. Create a Python environment and install PyTorch
 
 ```bash
-pip install transformers==4.57.1 accelerate==1.11.0 qwen_vl_utils==0.0.14
-pip install flash-attn==2.8.3 --no-build-isolation
-pip install -r requirements.txt
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cpu
 ```
 
-### 4. Download Model
+The CPU runner uses `float32` by default. No Flash Attention package is required for this setup.
+
+### 3. Install PaddlePaddle and project dependencies
+
+Install one PaddlePaddle build that matches the computer (CPU or GPU), then install the upstream parser and app packages:
 
 ```bash
-# HuggingFace
-python download_model.py -n MonkeyOCRv2-B
+# CPU PaddlePaddle
+.\.venv\Scripts\python.exe -m pip install paddlepaddle==3.2.1 -i https://www.paddlepaddle.org.cn/packages/stable/cpu/
 
-# ModelScope (if HuggingFace is slow)
-pip install modelscope
-python download_model.py -t modelscope -n MonkeyOCRv2-B
+# App and MonkeyOCR parser dependencies
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-### 5. Start Backend
+For a GPU PaddlePaddle build, use the matching command from the [PaddlePaddle install guide](https://www.paddlepaddle.org.cn/install/quick) instead of installing the CPU package. Do not install CPU and GPU builds together.
+
+PaddleOCR is initialized on the first OCR request. It supplies measured character or word boxes. MonkeyOCR provides page text and element layout; the reader draws blue text-region boxes, green figure/chart boxes, and amber table boxes, with PaddleOCR's interactive word boxes over them. Matching tokens use PaddleOCR geometry, and unmatched tokens retain the MonkeyOCR layout box. PaddleOCR can also provide OCR text when MonkeyOCR is unavailable. The browser PDF text layer remains available for searchable PDFs. Tesseract is not used.
+
+### 4. Download a parsing checkpoint
+
+Run from the app root. The downloader writes weights into `vendor/MonkeyOCRv2/model_weight/`, where the server looks by default.
 
 ```bash
-python server.py
-# → http://localhost:8000
+# Recommended model
+.\.venv\Scripts\python.exe download_model.py --name MonkeyOCRv2-B-Parsing --type huggingface
+
+# Smaller parsing model
+.\.venv\Scripts\python.exe download_model.py --name MonkeyOCRv2-S-Parsing --type huggingface
+```
+
+Use `--type modelscope` if that source is faster, and install `modelscope` in the same environment first.
+
+### 5. Start the backend
+
+```bash
+.\.venv\Scripts\python.exe server.py
+# API health → http://localhost:8000/api/v1/health
 # Swagger docs → http://localhost:8000/docs
 ```
+
+Then start the frontend from another terminal with `npm install` and `npm run dev`.
 
 ---
 
@@ -122,7 +146,7 @@ chinese-ocr-app/
 ## 🔧 Tech Stack
 
 **Frontend**: React 18 + TypeScript + Vite + TailwindCSS + PDF.js + Lucide React  
-**Backend**: FastAPI + PyTorch + MonkeyOCR v2 + pdfplumber + Uvicorn  
+**Backend**: FastAPI + PyTorch + MonkeyOCR v2 + PaddleOCR + pdfplumber + Uvicorn
 **OCR Model**: [MonkeyOCR v2](https://github.com/Yuliang-Liu/MonkeyOCRv2)  
 **Stroke Data**: [HanziVG](https://github.com/Connum/hanzivg)  
 **Dictionary**: CC-CEDICT (Chinese → Indonesian + English)
@@ -132,5 +156,5 @@ chinese-ocr-app/
 ## 📝 Notes
 
 - Model weights are **not included** in this repo (use `download_model.py`)
-- Frontend works offline with client-side layout engine if backend is not running
+- Tesseract is not used. Searchable PDFs can fall back to their embedded PDF.js text layer; scanned PDFs and images require the backend.
 - Only **Hanzi** and **English** tokens are scanned and displayed (Indonesian labels are excluded)

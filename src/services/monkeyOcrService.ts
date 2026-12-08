@@ -1,9 +1,14 @@
-import { DocumentBlock, DocumentWordToken } from '../types';
+import { DocumentBlock, DocumentLayoutRegion, DocumentWordToken } from '../types';
 import { getDictionaryEntry } from '../data/cc_cedict_sample';
 
 export interface MonkeyOCRServerConfig {
   apiUrl: string;
   isLiveServerConnected: boolean;
+}
+
+export interface OCRScanResult {
+  blocks: DocumentBlock[];
+  layoutRegions: DocumentLayoutRegion[];
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -48,44 +53,54 @@ export class MonkeyOCRService {
    * Primary OCR detection method powered by MonkeyOCR v2 model engine.
    * Attempts to call live Python PyTorch backend (http://localhost:8000).
    * If server is offline and file is a custom upload, returns empty array so
-   * OCREngine falls back to real image OCR scanning (Tesseract / PDF.js).
+   * searchable PDFs can fall back to their embedded PDF.js text layer.
    */
-  public static async identifyDocument(file: File, pageNum = 1): Promise<DocumentBlock[]> {
+  public static async identifyDocument(file: File, pageNum = 1): Promise<OCRScanResult> {
     try {
       const formData = new FormData();
       formData.append('file', file);
       formData.append('page', pageNum.toString());
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 2500);
-
-      const response = await fetch(this.apiUrl, {
-        method: 'POST',
-        body: formData,
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
+      // CPU inference can take considerably longer than a typical API request.
+      const timeoutId = setTimeout(() => controller.abort(), 300_000);
+      let response: Response;
+      try {
+        response = await fetch(this.apiUrl, {
+          method: 'POST',
+          body: formData,
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timeoutId);
+      }
 
       if (response.ok) {
         const data = await response.json();
-        if (data && Array.isArray(data.blocks) && data.blocks.length > 0) {
-          const filtered = this.filterBlocks(data.blocks as DocumentBlock[]);
+        if (data && (Array.isArray(data.blocks) || Array.isArray(data.layoutRegions))) {
+          const filtered = this.filterBlocks(Array.isArray(data.blocks) ? data.blocks as DocumentBlock[] : []);
           console.info(`✅ MonkeyOCR v2 backend: ${filtered.reduce((s, b) => s + b.tokens.length, 0)} tokens (Hanzi+EN) in ${data.processTimeMs}ms`);
-          return filtered;
+          return {
+            blocks: filtered,
+            layoutRegions: Array.isArray(data.layoutRegions) ? data.layoutRegions : [],
+          };
         }
       }
     } catch (e) {
-      console.info('MonkeyOCR v2 backend offline — falling back to client-side image/PDF OCR engine.');
+      console.info('MonkeyOCR v2 backend unavailable — searchable PDFs can use their embedded PDF text layer.');
     }
 
     // Only return hardcoded sample blocks if the file is one of the built-in demo samples
     const fileName = file.name.toLowerCase();
     if (fileName.includes('sample') || fileName.includes('guide') || fileName.includes('storybook')) {
-      return this.runMonkeyOCRv2LayoutAnalysis(file, pageNum);
+      return {
+        blocks: await this.runMonkeyOCRv2LayoutAnalysis(file, pageNum),
+        layoutRegions: [],
+      };
     }
 
-    // For custom uploaded files, return [] so OCREngine uses real Tesseract/PDF.js image scanning!
-    return [];
+    // For custom uploads, return [] so searchable PDFs can use PDF.js text extraction.
+    return { blocks: [], layoutRegions: [] };
   }
 
   /**

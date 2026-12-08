@@ -8,6 +8,17 @@ import {
   Camera
 } from 'lucide-react';
 
+const layoutRegionClass = (label: string) => {
+  const normalized = label.toLowerCase();
+  if (/table|tabular/.test(normalized)) {
+    return 'border-amber-500/90 bg-amber-400/[0.04]';
+  }
+  if (/figure|image|chart|diagram|graph|formula|equation|picture/.test(normalized)) {
+    return 'border-emerald-600/90 bg-emerald-500/[0.04]';
+  }
+  return 'border-blue-700/90 bg-blue-500/[0.025]';
+};
+
 interface DocumentReaderProps {
   onSelectToken: (token: DocumentWordToken, mousePos: { x: number; y: number }) => void;
   activeTokenId?: string;
@@ -195,7 +206,7 @@ export const DocumentReader: React.FC<DocumentReaderProps> = ({
                   title="Toggle Bounding Boxes"
                 >
                   {isIdentifying ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                  <span>{isIdentifying ? `Hide Boxes (${totalTokens})` : 'Show Boxes'}</span>
+                  <span>{isIdentifying ? 'Hide Boxes' : 'Show Boxes'}</span>
                 </button>
               )}
 
@@ -368,24 +379,31 @@ export const DocumentReader: React.FC<DocumentReaderProps> = ({
             {/* Top Action Banner above Document */}
             <div className="mb-4 z-20 px-4 py-2 rounded-full glass-panel border border-slate-700 text-xs text-slate-300 flex items-center space-x-3 shadow-xl shrink-0">
               {!isIdentifying ? (
-                <>
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                  <span>Document loaded. Click button to scan characters:</span>
-                  <button
-                    onClick={handleTriggerIdentify}
-                    className="px-3 py-1 rounded-full bg-slate-100 hover:bg-white text-slate-900 font-bold text-xs flex items-center space-x-1 shadow-md transition-all hover:scale-105"
-                  >
-                    <Search className="w-3 h-3 text-slate-900" />
-                    <span>Identify Characters</span>
-                  </button>
-                </>
+                totalTokens > 0 || (selectedDoc.layoutRegions?.length ?? 0) > 0 ? (
+                  <>
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    <span>Document loaded. Click button to show detected boxes:</span>
+                    <button
+                      onClick={handleTriggerIdentify}
+                      className="px-3 py-1 rounded-full bg-slate-100 hover:bg-white text-slate-900 font-bold text-xs flex items-center space-x-1 shadow-md transition-all hover:scale-105"
+                    >
+                      <Search className="w-3 h-3 text-slate-900" />
+                      <span>Show OCR Boxes</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <XCircle className="w-4 h-4 text-amber-400" />
+                    <span>No text detected. Check that the OCR backend is running, then upload again.</span>
+                  </>
+                )
               ) : (
                 <>
                   <MousePointer className="w-4 h-4 text-rose-400 animate-bounce" />
                   <span>Hover over any bounding box to view Dictionary, HanziVG Stroke Order, & Grammar</span>
                   <span className="flex items-center gap-1 text-emerald-400 font-medium ml-2 border-l border-slate-700 pl-2">
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    {totalTokens} Word Boxes Active
+                    {selectedDoc.layoutRegions?.length ?? 0} Layout Boxes · {totalTokens} Word Boxes Active
                   </span>
                 </>
               )}
@@ -406,11 +424,30 @@ export const DocumentReader: React.FC<DocumentReaderProps> = ({
                 className="w-full h-auto object-contain block opacity-95 brightness-95 contrast-105"
               />
 
-              {/* Word-Level Interactive Bounding Box Overlay Layer (Shown ONLY after Identify Characters is clicked) */}
+              {/* MonkeyOCR layout boxes match the reference: text blue, figures green, tables amber. */}
+              {isIdentifying && (selectedDoc.layoutRegions?.length ?? 0) > 0 && (
+                <div className="absolute inset-0 z-10 pointer-events-none" aria-hidden="true">
+                  {selectedDoc.layoutRegions?.map((region) => (
+                    <div
+                      key={region.id}
+                      title={`${region.label}${region.content ? `: ${region.content.slice(0, 120)}` : ''}`}
+                      className={`absolute border-2 rounded-[1px] ${layoutRegionClass(region.label)}`}
+                      style={{
+                        left: `${region.bbox.x}%`,
+                        top: `${region.bbox.y}%`,
+                        width: `${region.bbox.width}%`,
+                        height: `${region.bbox.height}%`,
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
+
+              {/* PaddleOCR word boxes remain interactive above the MonkeyOCR layout regions. */}
               {isIdentifying && (
-                <div className="absolute inset-0 z-10 pointer-events-auto">
+                <div className="absolute inset-0 z-20 pointer-events-auto">
                   {selectedDoc.blocks.map((block) =>
-                    block.tokens.map((token) => {
+                    block.tokens.filter((token) => token.bboxSource !== 'monkeyocr-layout').map((token) => {
                       const tokenWithContext = {
                         ...token,
                         sourceSentence: token.sourceSentence || block.chineseText || token.chinese,
@@ -435,9 +472,7 @@ export const DocumentReader: React.FC<DocumentReaderProps> = ({
                               ? isChineseChar
                                 ? 'border-2 border-rose-500 bg-rose-500/30 shadow-md shadow-rose-950/60 z-30 ring-1 ring-rose-400/50'
                                 : 'border-2 border-indigo-400 bg-indigo-500/30 shadow-md shadow-indigo-950/60 z-30 ring-1 ring-indigo-400/50'
-                              : isChineseChar
-                              ? 'border border-rose-500/40 bg-rose-500/8 hover:border-rose-400 hover:bg-rose-500/25'
-                              : 'border border-indigo-400/40 bg-indigo-500/8 hover:border-indigo-300 hover:bg-indigo-500/25'
+                              : 'border border-blue-700/75 bg-blue-500/[0.015] hover:border-blue-500 hover:bg-blue-500/10'
                           }`}
                           style={{
                             left: `${token.bbox.x}%`,

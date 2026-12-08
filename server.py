@@ -1,20 +1,12 @@
 #!/usr/bin/env python3
-"""
-MonkeyOCR v2-B-Parsing FastAPI Backend — CPU Mode (Opsi A)
-===========================================================
-Menggunakan modul resmi MonkeyOCR v2-B-Parsing dari D:\\monkey\\MonkeyOCRv2\\parsing\\cpu
-untuk OCR dokumen dengan bounding box yang presisi.
+"""FastAPI backend for MonkeyOCRv2 document text and PaddleOCR token boxes.
 
-Model path  : D:\\monkey\\MonkeyOCRv2\\model_weight\\MonkeyOCRv2-B-Parsing
-Parsing repo: D:\\monkey\\MonkeyOCRv2\\parsing
+The default upstream checkout is ``vendor/MonkeyOCRv2`` and its parsing model
+defaults to ``model_weight/MonkeyOCRv2-B-Parsing``. Override these locations
+with ``MONKEYOCR_REPO`` and ``MONKEYOCR_PATH``. See README.md for setup.
 
-Setup:
-    conda activate MonkeyOCRv2Parsing
-    python server.py  →  http://localhost:8000
-
-Cara kerja:
-  - Image : MonkeyOCRv2 end2end → parse_end2end_output → bbox pixel → %
-  - PDF   : pypdfium2 render halaman → MonkeyOCRv2 end2end → bbox
+MonkeyOCRv2 supplies page text and layout. PaddleOCR supplies measured
+character/word geometry used for frontend bounding-box overlays.
 """
 
 import io
@@ -26,6 +18,7 @@ import json
 import time
 import logging
 import traceback
+from threading import Lock
 from pathlib import Path
 from typing import Optional, List, Dict, Any, Tuple
 
@@ -42,22 +35,35 @@ if hasattr(sys.stdout, "reconfigure"):
 # ─────────────────────────────────────────────────────────────
 # Inject parsing repo ke sys.path agar core_runner dapat diimport
 # ─────────────────────────────────────────────────────────────
-MONKEY_REPO_ROOT = Path(os.getenv("MONKEYOCR_REPO", r"D:\monkey\MonkeyOCRv2"))
+APP_ROOT = Path(__file__).resolve().parent
+MONKEY_REPO_ROOT = Path(os.getenv(
+    "MONKEYOCR_REPO",
+    str(APP_ROOT / "vendor" / "MonkeyOCRv2"),
+)).expanduser().resolve()
 MONKEY_PARSING_DIR = MONKEY_REPO_ROOT / "parsing"
 LOCAL_MODEL_PATH = Path(os.getenv(
     "MONKEYOCR_PATH",
     str(MONKEY_REPO_ROOT / "model_weight" / "MonkeyOCRv2-B-Parsing"),
-))
+)).expanduser().resolve()
+MONKEY_DEVICE = os.getenv("MONKEYOCR_DEVICE", "cpu")
+MONKEY_DTYPE = os.getenv("MONKEYOCR_DTYPE", "auto")
+MONKEY_ATTN_IMPLEMENTATION = os.getenv("MONKEYOCR_ATTN_IMPLEMENTATION", "eager")
 
 for _inject in [str(MONKEY_PARSING_DIR)]:
     if _inject not in sys.path:
         sys.path.insert(0, _inject)
 
 import torch
+import numpy as np
 from PIL import Image
 from fastapi import FastAPI, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+
+try:
+    import jieba
+except ImportError:
+    jieba = None
 
 logging.basicConfig(
     level=logging.INFO,
@@ -72,8 +78,8 @@ logger.info(f"sys.path[0]: {sys.path[0]}")
 # App
 # ─────────────────────────────────────────────────────────────
 app = FastAPI(
-    title="MonkeyOCR v2-B-Parsing Backend (CPU)",
-    description="Real bounding box OCR using MonkeyOCR v2-B-Parsing (Opsi A — CPU mode)",
+    title="Document OCR Backend",
+    description="MonkeyOCR text/layout parsing with PaddleOCR token boxes and fallback OCR.",
     version="3.0.0",
 )
 app.add_middleware(
@@ -113,6 +119,37 @@ _mh = _ModelHolder()
 _ALL_PROMPT: Dict = {}
 _parse_end2end_fn = None
 _get_layout_fn = None
+_paddle_ocr_model = None
+_paddle_ocr_attempted = False
+_paddle_ocr_error: Optional[str] = None
+_paddle_ocr_lock = Lock()
+
+
+def _load_paddle_ocr():
+    """Load PaddleOCR on first use for character/word-level text regions."""
+    global _paddle_ocr_model, _paddle_ocr_attempted, _paddle_ocr_error
+    if _paddle_ocr_model is not None or _paddle_ocr_attempted:
+        return _paddle_ocr_model
+
+    with _paddle_ocr_lock:
+        if _paddle_ocr_model is not None or _paddle_ocr_attempted:
+            return _paddle_ocr_model
+        _paddle_ocr_attempted = True
+        try:
+            from paddleocr import PaddleOCR
+
+            _paddle_ocr_model = PaddleOCR(
+                lang="ch",
+                use_doc_orientation_classify=False,
+                use_doc_unwarping=False,
+                use_textline_orientation=False,
+                device=os.getenv("PADDLEOCR_DEVICE") or None,
+            )
+            logger.info("PaddleOCR loaded for precise text boxes")
+        except Exception as exc:
+            _paddle_ocr_error = str(exc)
+            logger.warning(f"PaddleOCR unavailable: {exc}")
+        return _paddle_ocr_model
 
 
 def _load_monkey_model():
@@ -136,15 +173,20 @@ def _load_monkey_model():
         _parse_end2end_fn = parse_end2end_output
         _get_layout_fn = get_layout
 
-        logger.info(f"Loading MonkeyOCRv2 dari {LOCAL_MODEL_PATH} (CPU, bfloat16)...")
+        logger.info(
+            "Loading MonkeyOCRv2 from %s (device=%s, dtype=%s)...",
+            LOCAL_MODEL_PATH,
+            MONKEY_DEVICE,
+            MONKEY_DTYPE,
+        )
         _mh.model = MonkeyOCRv2_TransformersParsing(
             model_path=str(LOCAL_MODEL_PATH),
-            device="cpu",
-            dtype="bfloat16",
-            attn_implementation="eager",
+            device=MONKEY_DEVICE,
+            dtype=MONKEY_DTYPE,
+            attn_implementation=MONKEY_ATTN_IMPLEMENTATION,
         )
         _mh.is_loaded = True
-        logger.info("MonkeyOCR v2-B-Parsing berhasil dimuat di CPU!")
+        logger.info("MonkeyOCR v2-B-Parsing loaded")
 
     except Exception as exc:
         _mh.load_error = str(exc)
@@ -259,9 +301,15 @@ def _is_hanzi_or_en(text: str) -> bool:
 def _pixel_to_pct(x1: float, y1: float, x2: float, y2: float,
                   img_w: float, img_h: float) -> Dict[str, float]:
     """Konversi pixel bbox ke persentase untuk frontend."""
+    if img_w <= 0 or img_h <= 0:
+        return {"x": 0.0, "y": 0.0, "width": 0.1, "height": 0.1}
+    x1 = min(max(x1, 0.0), img_w)
+    y1 = min(max(y1, 0.0), img_h)
+    x2 = min(max(x2, x1), img_w)
+    y2 = min(max(y2, y1), img_h)
     return {
-        "x":      round(max(0.0, x1 / img_w * 100), 2),
-        "y":      round(max(0.0, y1 / img_h * 100), 2),
+        "x":      round(x1 / img_w * 100, 2),
+        "y":      round(y1 / img_h * 100, 2),
         "width":  round(max(0.1, (x2 - x1) / img_w * 100), 2),
         "height": round(max(0.1, (y2 - y1) / img_h * 100), 2),
     }
@@ -298,8 +346,263 @@ _DICT: Dict[str, Dict] = {
 }
 
 
-def _make_token(text: str, bbox_pct: Dict[str, float], label: str = "text") -> Dict:
-    """Bangun frontend token dict dari satu item teks MonkeyOCR."""
+_CHINESE_WORDS = sorted(
+    (word for word in _DICT if HANZI_RE.fullmatch(word)),
+    key=len,
+    reverse=True,
+)
+_OCR_TOKEN_RE = re.compile(r"[\u4e00-\u9fa5]+|[A-Za-z0-9]+(?:['’\-][A-Za-z0-9]+)*")
+if jieba is not None:
+    for _dictionary_word in _CHINESE_WORDS:
+        jieba.add_word(_dictionary_word)
+
+
+def _split_chinese_run(text: str) -> List[Tuple[str, int, int]]:
+    """Segment Chinese text and retain offsets for merging character boxes."""
+    result: List[Tuple[str, int, int]] = []
+    if jieba is not None:
+        offset = 0
+        for word in jieba.cut(text, HMM=False):
+            end = offset + len(word)
+            result.append((word, offset, end))
+            offset = end
+        if offset == len(text):
+            return result
+
+    result.clear()
+    offset = 0
+    while offset < len(text):
+        word = next((item for item in _CHINESE_WORDS if text.startswith(item, offset)), text[offset])
+        end = offset + len(word)
+        result.append((word, offset, end))
+        offset = end
+    return result
+
+
+def _tokenize_ocr_content(text: str) -> List[str]:
+    """Keep English words whole and segment Chinese using available dictionary terms."""
+    tokens: List[str] = []
+    for match in _OCR_TOKEN_RE.finditer(text):
+        value = match.group(0)
+        if HANZI_RE.fullmatch(value):
+            tokens.extend(word for word, _, _ in _split_chinese_run(value))
+        elif EN_RE.search(value):
+            tokens.append(value)
+    return tokens
+
+
+def _as_nested_list(value: Any) -> List:
+    if hasattr(value, "tolist"):
+        value = value.tolist()
+    if not isinstance(value, list) or not value:
+        return []
+    if isinstance(value[0], (str, int, float)):
+        return [value]
+    return value
+
+
+def _as_box_lines(value: Any) -> List:
+    lines = _as_nested_list(value)
+    if lines and isinstance(lines[0], list) and lines[0] and isinstance(lines[0][0], (int, float)):
+        return [lines]
+    return lines
+
+
+def _box_to_xyxy(value: Any) -> Optional[Tuple[float, float, float, float]]:
+    try:
+        coords = np.asarray(value, dtype=float)
+        if coords.ndim == 1 and coords.size == 4:
+            x1, y1, x2, y2 = coords.tolist()
+        elif coords.size >= 4:
+            points = coords.reshape(-1, 2)
+            x1, y1 = points.min(axis=0).tolist()
+            x2, y2 = points.max(axis=0).tolist()
+        else:
+            return None
+        if x2 <= x1 or y2 <= y1:
+            return None
+        return float(x1), float(y1), float(x2), float(y2)
+    except (TypeError, ValueError):
+        return None
+
+
+def _infer_paddle_word_regions(image: Image.Image) -> List[Dict[str, Any]]:
+    """Return PaddleOCR's native per-character/word boxes in image pixel coordinates."""
+    model = _load_paddle_ocr()
+    if model is None:
+        return []
+
+    try:
+        # PaddleOCR's NumPy image input uses BGR channel order.
+        image_bgr = np.asarray(image.convert("RGB"))[:, :, ::-1].copy()
+        results = model.predict(image_bgr, return_word_box=True)
+        regions: List[Dict[str, Any]] = []
+        for result in results or []:
+            if not isinstance(result, dict):
+                continue
+            # PaddleOCR normally returns an OCRResult dict. Accept the nested form
+            # too, which some wrappers expose as {"res": {...}}.
+            nested_result = result.get("res")
+            if isinstance(nested_result, dict):
+                result = nested_result
+
+            word_lines = _as_nested_list(result.get("text_word", []))
+            box_lines = _as_box_lines(
+                result.get("text_word_boxes", result.get("text_word_region", []))
+            )
+            before = len(regions)
+            for line_index, (line_words, line_boxes) in enumerate(zip(word_lines, box_lines)):
+                for text, raw_box in zip(line_words, line_boxes):
+                    clean_text = str(text or "").strip()
+                    bbox = _box_to_xyxy(raw_box)
+                    if clean_text and bbox:
+                        regions.append({"text": clean_text, "bbox": bbox, "line": line_index})
+
+            # Older or custom Paddle pipelines can omit return_word_box fields.
+            # Keep their measured line boxes instead of fabricating word positions.
+            if len(regions) == before:
+                rec_texts = result.get("rec_texts", [])
+                rec_boxes = result.get("rec_boxes", [])
+                if hasattr(rec_texts, "tolist"):
+                    rec_texts = rec_texts.tolist()
+                if hasattr(rec_boxes, "tolist"):
+                    rec_boxes = rec_boxes.tolist()
+                if isinstance(rec_texts, list) and isinstance(rec_boxes, list):
+                    for line_index, (text, raw_box) in enumerate(zip(rec_texts, rec_boxes)):
+                        clean_text = str(text or "").strip()
+                        bbox = _box_to_xyxy(raw_box)
+                        if clean_text and bbox:
+                            regions.append({"text": clean_text, "bbox": bbox, "line": line_index})
+        return regions
+    except Exception as exc:
+        logger.warning(f"PaddleOCR word-box inference failed: {exc}")
+        return []
+
+
+def _record_paddle_characters(
+    regions: List[Dict[str, Any]],
+    record_box: Tuple[float, float, float, float],
+) -> List[Dict[str, Any]]:
+    x1, y1, x2, y2 = record_box
+    pad_x = max(2.0, (x2 - x1) * 0.02)
+    pad_y = max(2.0, (y2 - y1) * 0.02)
+    chars: List[Dict[str, Any]] = []
+    for region in regions:
+        bx1, by1, bx2, by2 = region["bbox"]
+        center_x, center_y = (bx1 + bx2) / 2, (by1 + by2) / 2
+        if not (x1 - pad_x <= center_x <= x2 + pad_x and y1 - pad_y <= center_y <= y2 + pad_y):
+            continue
+        for char in region["text"].casefold():
+            if HANZI_RE.fullmatch(char) or (char.isascii() and char.isalnum()):
+                chars.append({"char": char, "bbox": region["bbox"]})
+    return chars
+
+
+def _find_paddle_bbox(
+    text: str,
+    paddle_chars: List[Dict[str, Any]],
+    cursor: int,
+) -> Tuple[Optional[Tuple[float, float, float, float]], int]:
+    needle = [char for char in text.casefold() if HANZI_RE.fullmatch(char) or (char.isascii() and char.isalnum())]
+    if not needle:
+        return None, cursor
+
+    page_text = [entry["char"] for entry in paddle_chars]
+    for start in range(cursor, len(page_text) - len(needle) + 1):
+        if page_text[start:start + len(needle)] == needle:
+            matched = [entry["bbox"] for entry in paddle_chars[start:start + len(needle)]]
+            return (
+                min(box[0] for box in matched),
+                min(box[1] for box in matched),
+                max(box[2] for box in matched),
+                max(box[3] for box in matched),
+            ), start + len(needle)
+    return None, cursor
+
+
+def _paddle_regions_to_tokens(
+    regions: List[Dict[str, Any]],
+    img_w: int,
+    img_h: int,
+) -> Tuple[List[Dict], List[str]]:
+    """Fallback OCR output from Paddle regions, segmenting Chinese text."""
+    by_line: Dict[int, List[Dict[str, Any]]] = {}
+    for region in regions:
+        by_line.setdefault(int(region["line"]), []).append(region)
+
+    tokens: List[Dict] = []
+    text_parts: List[str] = []
+    for _, line_regions in sorted(by_line.items()):
+        chinese_chars: List[Dict[str, Any]] = []
+        latin_parts: List[Dict[str, Any]] = []
+
+        def append_region_token(text: str, boxes: List[Tuple[float, float, float, float]]):
+            if not text or not boxes:
+                return
+            x1 = min(box[0] for box in boxes)
+            y1 = min(box[1] for box in boxes)
+            x2 = max(box[2] for box in boxes)
+            y2 = max(box[3] for box in boxes)
+            bbox_pct = _pixel_to_pct(x1, y1, x2, y2, img_w, img_h)
+            tokens.append(_make_token(text, bbox_pct, "paddle-ocr", "paddleocr"))
+            text_parts.append(text)
+
+        def flush_chinese():
+            if not chinese_chars:
+                return
+            text = "".join(item["char"] for item in chinese_chars)
+            for word, start, end in _split_chinese_run(text):
+                boxes = [item["bbox"] for item in chinese_chars[start:end]]
+                append_region_token(word, boxes)
+            chinese_chars.clear()
+
+        def flush_latin():
+            if latin_parts:
+                append_region_token(
+                    "".join(part["text"] for part in latin_parts),
+                    [part["bbox"] for part in latin_parts],
+                )
+                latin_parts.clear()
+
+        for region in line_regions:
+            text = region["text"].strip()
+            if text and all(HANZI_RE.fullmatch(char) for char in text):
+                flush_latin()
+                chinese_chars.extend({"char": char, "bbox": region["bbox"]} for char in text)
+                continue
+
+            flush_chinese()
+            if text and all(char.isascii() and char.isalnum() for char in text):
+                if len(text) == 1 and latin_parts:
+                    previous = latin_parts[-1]["bbox"]
+                    current = region["bbox"]
+                    gap = current[0] - previous[2]
+                    max_gap = max(2.0, min(previous[3] - previous[1], current[3] - current[1]) * 0.55)
+                    if gap > max_gap:
+                        flush_latin()
+                elif len(text) > 1:
+                    flush_latin()
+                    append_region_token(text, [region["bbox"]])
+                    continue
+                latin_parts.append(region)
+                continue
+
+            flush_latin()
+            if _is_hanzi_or_en(text):
+                append_region_token(text, [region["bbox"]])
+
+        flush_latin()
+        flush_chinese()
+    return tokens, text_parts
+
+
+def _make_token(
+    text: str,
+    bbox_pct: Dict[str, float],
+    label: str = "text",
+    box_source: str = "unknown",
+) -> Dict:
+    """Build a frontend token from recognized text and its measured box."""
     tok_id = f"tok-{uuid.uuid4().hex[:8]}"
     has_zh = bool(HANZI_RE.search(text))
 
@@ -313,27 +616,29 @@ def _make_token(text: str, bbox_pct: Dict[str, float], label: str = "text") -> D
             "radical": d["radical"],
             "indonesianDef": d["id"],
             "englishDef": d["en"],
-            "grammarNotes": f"Terdeteksi oleh MonkeyOCR v2-B-Parsing sebagai '{label}'.",
+            "grammarNotes": f"Terdeteksi sebagai '{label}'.",
             "examples": [{"id": "ex-1", "chinese": f"这是{text}的例子。",
                            "pinyin": f"Zhè shì {d['pinyin']} de lìzi.",
                            "indonesian": f"Ini adalah contoh penggunaan '{text}'."}],
             "bbox": bbox_pct,
             "label": label,
+            "bboxSource": box_source,
         }
 
     if has_zh:
         return {
             "id": tok_id,
             "chinese": text,
-            "pinyin": "(dari MonkeyOCR v2-B-Parsing)",
+            "pinyin": "(OCR output)",
             "hskLevel": 3,
-            "radical": "— MonkeyOCR",
+            "radical": "— OCR",
             "indonesianDef": f"Karakter Mandarin terdeteksi: \"{text}\"",
             "englishDef": f"Chinese text detected: \"{text}\"",
             "grammarNotes": f"Label: {label} | Posisi: ({bbox_pct['x']}%, {bbox_pct['y']}%)",
             "examples": [],
             "bbox": bbox_pct,
             "label": label,
+            "bboxSource": box_source,
         }
 
     # Teks Latin/Inggris
@@ -342,13 +647,14 @@ def _make_token(text: str, bbox_pct: Dict[str, float], label: str = "text") -> D
         "chinese": text,
         "pinyin": text.lower()[:40],
         "hskLevel": 1,
-        "radical": "MonkeyOCR",
-        "indonesianDef": f"Teks terdeteksi oleh MonkeyOCR: \"{text}\"",
+        "radical": "OCR",
+        "indonesianDef": f"Teks terdeteksi: \"{text}\"",
         "englishDef": f"Detected text: \"{text}\"",
         "grammarNotes": f"Label: {label} | W:{bbox_pct['width']}% H:{bbox_pct['height']}%",
         "examples": [{"id": "ex-en", "chinese": text, "pinyin": text.lower(), "indonesian": text}],
         "bbox": bbox_pct,
         "label": label,
+        "bboxSource": box_source,
     }
 
 
@@ -356,6 +662,7 @@ def _records_to_tokens(
     records: List[Dict],
     img_w: int,
     img_h: int,
+    paddle_regions: Optional[List[Dict[str, Any]]] = None,
 ) -> Tuple[List[Dict], List[str]]:
     """
     Konversi list records MonkeyOCR (dari parse_end2end_output) ke frontend tokens.
@@ -377,26 +684,57 @@ def _records_to_tokens(
             float(bbox_raw[2]), float(bbox_raw[3]),
         )
 
-        # Pecah konten jadi kata-kata dan distribusikan bbox horizontal
-        words = content.split()
+        words = _tokenize_ocr_content(content)
         if not words:
             continue
 
-        block_w = max(x2 - x1, 1.0)
-        word_w = block_w / len(words)
+        paddle_chars = _record_paddle_characters(paddle_regions or [], (x1, y1, x2, y2))
+        paddle_cursor = 0
 
-        for i, word in enumerate(words):
-            word = word.strip(".,!?;:，。！？；：「」『』【】《》")
+        for word in words:
             if not word or not _is_hanzi_or_en(word):
                 continue
 
-            wx1 = x1 + i * word_w
-            wx2 = x1 + (i + 1) * word_w
-            bbox_pct = _pixel_to_pct(wx1, y1, wx2, y2, img_w, img_h)
-            tokens.append(_make_token(word, bbox_pct, label))
+            measured_box, next_cursor = _find_paddle_bbox(word, paddle_chars, paddle_cursor)
+            if measured_box:
+                wx1, wy1, wx2, wy2 = measured_box
+                paddle_cursor = next_cursor
+                box_source = "paddleocr"
+            else:
+                # If OCR strings disagree, retain MonkeyOCR's real layout box.
+                # Do not synthesize a word box by dividing the block evenly.
+                wx1, wy1, wx2, wy2 = x1, y1, x2, y2
+                box_source = "monkeyocr-layout"
+
+            bbox_pct = _pixel_to_pct(wx1, wy1, wx2, wy2, img_w, img_h)
+            tokens.append(_make_token(word, bbox_pct, label, box_source))
             text_parts.append(word)
 
     return tokens, text_parts
+
+
+def _records_to_layout_regions(
+    records: List[Dict],
+    img_w: int,
+    img_h: int,
+) -> List[Dict[str, Any]]:
+    """Expose MonkeyOCR's element boxes for the colored page-layout overlay."""
+    regions: List[Dict[str, Any]] = []
+    for index, record in enumerate(records):
+        bbox = record.get("bbox", [])
+        if len(bbox) < 4:
+            continue
+        x1, y1, x2, y2 = (float(value) for value in bbox[:4])
+        if x2 <= x1 or y2 <= y1:
+            continue
+        regions.append({
+            "id": f"layout-{index}",
+            "bbox": _pixel_to_pct(x1, y1, x2, y2, img_w, img_h),
+            "label": str(record.get("label") or "text"),
+            "content": str(record.get("content") or ""),
+            "source": "monkeyocrv2",
+        })
+    return regions
 
 
 # ─────────────────────────────────────────────────────────────
@@ -413,6 +751,7 @@ class OCRResponse(BaseModel):
     imageWidth: Optional[int] = None
     imageHeight: Optional[int] = None
     blocks: List[Dict]
+    layoutRegions: List[Dict]
     fullText: str
     modelLoaded: bool
 
@@ -425,10 +764,13 @@ class OCRResponse(BaseModel):
 async def root():
     return {
         "status": "online",
-        "service": "MonkeyOCR v2-B-Parsing — CPU Mode (Opsi A)",
+        "service": "MonkeyOCR + PaddleOCR document recognition",
         "model_path": str(LOCAL_MODEL_PATH),
-        "model_loaded": _mh.is_loaded,
+        "model_loaded": _mh.is_loaded or _paddle_ocr_model is not None,
+        "monkey_model_loaded": _mh.is_loaded,
+        "paddle_model_loaded": _paddle_ocr_model is not None,
         "load_error": _mh.load_error,
+        "paddle_load_error": _paddle_ocr_error,
         "docs_url": "/docs",
         "endpoints": {
             "ocr_identify": "POST /api/v1/ocr-identify",
@@ -442,17 +784,31 @@ async def root():
 async def health():
     return {
         "status": "ok",
-        "model": "MonkeyOCRv2-B-Parsing (Local)",
+        "model": _ocr_model_name(),
         "model_path": str(LOCAL_MODEL_PATH),
-        "model_loaded": _mh.is_loaded,
+        "model_loaded": _mh.is_loaded or _paddle_ocr_model is not None,
+        "monkey_model_loaded": _mh.is_loaded,
+        "paddle_model_loaded": _paddle_ocr_model is not None,
         "load_error": _mh.load_error,
-        "device": "cpu",
+        "paddle_load_error": _paddle_ocr_error,
+        "monkey_device": MONKEY_DEVICE,
+        "paddle_device": os.getenv("PADDLEOCR_DEVICE") or "auto",
         "cuda_available": torch.cuda.is_available(),
         "pdfium": HAS_PDFIUM,
         "pdfplumber": HAS_PDFPLUMBER,
         "parsing_dir": str(MONKEY_PARSING_DIR),
         "prompts_available": list(_ALL_PROMPT.keys()),
     }
+
+
+def _ocr_model_name() -> str:
+    if _mh.is_loaded and _paddle_ocr_model is not None:
+        return "MonkeyOCR v2 + PaddleOCR token geometry"
+    if _mh.is_loaded:
+        return "MonkeyOCR v2 (fallback boxes; PaddleOCR unavailable)"
+    if _paddle_ocr_model is not None:
+        return "PaddleOCR (native token geometry)"
+    return "OCR models unavailable"
 
 
 @app.post("/api/v1/ocr-identify", response_model=OCRResponse)
@@ -463,14 +819,8 @@ async def ocr_identify(
     """
     Endpoint OCR utama.
 
-    PDF flow:
-      1. pypdfium2 render halaman PDF ke image
-      2. MonkeyOCR v2-B-Parsing end2end inference → bbox + label + konten
-      3. Konversi ke frontend tokens dengan bbox %
-
-    Image flow:
-      1. MonkeyOCR v2-B-Parsing end2end inference
-      2. Konversi ke frontend tokens
+    MonkeyOCR supplies document text and layout; PaddleOCR supplies measured
+    character/word boxes. PaddleOCR also acts as a complete OCR fallback.
 
     Semua token difilter hanya Hanzi + Latin.
     """
@@ -481,6 +831,7 @@ async def ocr_identify(
 
     all_tokens: List[Dict] = []
     full_text_parts: List[str] = []
+    layout_regions: List[Dict[str, Any]] = []
     total_pages = 1
     img_w: Optional[int] = None
     img_h: Optional[int] = None
@@ -502,28 +853,31 @@ async def ocr_identify(
                     if not _is_hanzi_or_en(text):
                         continue
                     bbox_pct = _pixel_to_pct(w["x1"], w["y1"], w["x2"], w["y2"], pw, ph)
-                    all_tokens.append(_make_token(text, bbox_pct))
+                    all_tokens.append(_make_token(text, bbox_pct, "pdf-text", "pdf-text-layer"))
                     full_text_parts.append(text)
         else:
             img_w, img_h = img.width, img.height
             logger.info(f"PDF halaman {page} dirender: {img_w}x{img_h}px")
-
-            if _mh.is_loaded:
-                records, _ = _infer_end2end(img)
-                if records:
-                    all_tokens, full_text_parts = _records_to_tokens(records, img_w, img_h)
-                else:
-                    # Model tidak menghasilkan output, fallback pdfplumber
-                    logger.warning("MonkeyOCR tidak menghasilkan output, fallback pdfplumber...")
-                    pdf_words, _ = _pdf_words_pdfplumber(content, page)
-                    for w in pdf_words:
-                        if not _is_hanzi_or_en(w["text"]):
-                            continue
-                        bp = _pixel_to_pct(w["x1"], w["y1"], w["x2"], w["y2"], img_w, img_h)
-                        all_tokens.append(_make_token(w["text"], bp))
-                        full_text_parts.append(w["text"])
-            else:
-                logger.warning("Model belum dimuat — mengembalikan token kosong untuk PDF")
+            paddle_regions = _infer_paddle_word_regions(img)
+            records, _ = _infer_end2end(img) if _mh.is_loaded else ([], [])
+            layout_regions = _records_to_layout_regions(records, img_w, img_h)
+            if records:
+                all_tokens, full_text_parts = _records_to_tokens(
+                    records, img_w, img_h, paddle_regions
+                )
+            if not all_tokens and paddle_regions:
+                all_tokens, full_text_parts = _paddle_regions_to_tokens(
+                    paddle_regions, img_w, img_h
+                )
+            elif not all_tokens:
+                logger.warning("OCR models returned no regions; trying the PDF text layer...")
+                pdf_words, _ = _pdf_words_pdfplumber(content, page)
+                for w in pdf_words:
+                    if not _is_hanzi_or_en(w["text"]):
+                        continue
+                    bp = _pixel_to_pct(w["x1"], w["y1"], w["x2"], w["y2"], img_w, img_h)
+                    all_tokens.append(_make_token(w["text"], bp, "pdf-text", "pdf-text-layer"))
+                    full_text_parts.append(w["text"])
 
     # ── Image ─────────────────────────────────────────────────
     else:
@@ -535,14 +889,19 @@ async def ocr_identify(
             img_w, img_h = 800, 1000
             logger.warning(f"Gagal membuka image: {exc}")
 
-        if _mh.is_loaded:
-            records, _ = _infer_end2end(img)
-            if records:
-                all_tokens, full_text_parts = _records_to_tokens(records, img_w, img_h)
-            else:
-                logger.warning("MonkeyOCR tidak menghasilkan output untuk image ini")
-        else:
-            logger.warning("Model belum dimuat — mengembalikan token kosong untuk image OCR")
+        paddle_regions = _infer_paddle_word_regions(img)
+        records, _ = _infer_end2end(img) if _mh.is_loaded else ([], [])
+        layout_regions = _records_to_layout_regions(records, img_w, img_h)
+        if records:
+            all_tokens, full_text_parts = _records_to_tokens(
+                records, img_w, img_h, paddle_regions
+            )
+        if not all_tokens and paddle_regions:
+            all_tokens, full_text_parts = _paddle_regions_to_tokens(
+                paddle_regions, img_w, img_h
+            )
+        elif not all_tokens:
+            logger.warning("Neither MonkeyOCR nor PaddleOCR produced text for this image")
 
     # Bangun blok respons
     blocks = []
@@ -551,7 +910,7 @@ async def ocr_identify(
             "id": "block-main",
             "bbox": {"x": 0, "y": 0, "width": 100, "height": 100},
             "chineseText": " ".join(full_text_parts[:80]),
-            "indonesianTranslation": "Hasil OCR MonkeyOCR v2-B-Parsing (CPU Mode)",
+            "indonesianTranslation": f"Hasil OCR: {_ocr_model_name()}",
             "tokens": all_tokens,
         })
 
@@ -559,12 +918,13 @@ async def ocr_identify(
     logger.info(
         f"[{filename} p{page}/{total_pages}] "
         f"{len(all_tokens)} tokens | {elapsed}ms | "
-        f"model={'loaded' if _mh.is_loaded else 'offline'}"
+        f"monkey={'loaded' if _mh.is_loaded else 'offline'} | "
+        f"paddle={'loaded' if _paddle_ocr_model is not None else 'offline'}"
     )
 
     return OCRResponse(
         status="success",
-        model="MonkeyOCRv2-B-Parsing (Local CPU)",
+        model=_ocr_model_name(),
         filename=filename,
         page=page,
         totalPages=total_pages,
@@ -572,8 +932,9 @@ async def ocr_identify(
         imageWidth=img_w,
         imageHeight=img_h,
         blocks=blocks,
+        layoutRegions=layout_regions,
         fullText=" ".join(full_text_parts),
-        modelLoaded=_mh.is_loaded,
+        modelLoaded=_mh.is_loaded or _paddle_ocr_model is not None,
     )
 
 

@@ -36,8 +36,17 @@ export interface WordInfo {
 
 export interface DocumentWordToken extends WordInfo {
   bbox: BoundingBox; // Relative bounding box on image (0-100%)
+  bboxSource?: string; // OCR engine that provided the box geometry
   sourceSentence?: string;
   lineIndex?: number;
+}
+
+export interface DocumentLayoutRegion {
+  id: string;
+  bbox: BoundingBox;
+  label: string;
+  content?: string;
+  source: string;
 }
 
 export interface DocumentBlock {
@@ -56,6 +65,7 @@ export interface OCRDocument {
   width: number;
   height: number;
   blocks: DocumentBlock[];
+  layoutRegions?: DocumentLayoutRegion[];
   fullChineseText: string;
   fullIndonesianText: string;
   pdfPageNumber?: number;
