@@ -38,6 +38,54 @@ export const DICTIONARY_DATABASE: Record<string, WordInfo> = {
     dictionarySource: 'CC-CEDICT',
     examples: [],
   },
+  '基础训练': {
+    id: 'dict-jichu-xunlian',
+    chinese: '基础训练',
+    pinyin: 'jī chǔ xùn liàn',
+    hskLevel: 0,
+    radical: '',
+    indonesianDef: 'Latihan dasar.',
+    englishDef: 'Basic training; foundational practice.',
+    grammarNotes: 'Noun phrase: 基础 (basic/foundational) modifies 训练 (training). In 学生进行基础训练 (Students do basic training), 学生 is the subject and 进行 is the verb phrase; 基础训练 is its object.',
+    dictionarySource: 'Curated learner glossary',
+    examples: [{ id: 'jichu-xunlian-ex1', chinese: '学生进行基础训练。', pinyin: 'Xuéshēng jìnxíng jīchǔ xùnliàn.', indonesian: 'Siswa melakukan latihan dasar.', english: 'Students do basic training.' }],
+  },
+  '人数': {
+    id: 'cedict-renshu',
+    chinese: '人数',
+    pinyin: 'rén shù',
+    hskLevel: 0,
+    radical: '',
+    indonesianDef: 'Jumlah orang; jumlah peserta.',
+    englishDef: 'Number of people; headcount.',
+    grammarNotes: 'Noun phrase: 人 (people) + 数 (number). It can be the subject or object of a clause. In 这个班的人数增加了 (The number of people in this class increased), 人数 is the subject.',
+    dictionarySource: 'CC-CEDICT',
+    examples: [{ id: 'renshu-ex1', chinese: '这个班的人数增加了。', pinyin: 'Zhège bān de rénshù zēngjiā le.', indonesian: 'Jumlah siswa di kelas ini bertambah.', english: 'The number of people in this class increased.' }],
+  },
+  '展示': {
+    id: 'cedict-zhanshi',
+    chinese: '展示',
+    pinyin: 'zhǎn shì',
+    hskLevel: 0,
+    radical: '',
+    indonesianDef: 'Menampilkan; memperlihatkan; pameran.',
+    englishDef: 'To display; to show; to present.',
+    grammarNotes: 'Usually a verb. In 学生展示图表 (The student displays a chart), the order is Subject 学生 + Verb 展示 + Object 图表 (SVO). It can also be a noun meaning a display or exhibition.',
+    dictionarySource: 'CC-CEDICT',
+    examples: [{ id: 'zhanshi-ex1', chinese: '学生展示图表。', pinyin: 'Xuéshēng zhǎnshì túbiǎo.', indonesian: 'Siswa menampilkan diagram.', english: 'The student displays a chart.' }],
+  },
+  '一件': {
+    id: 'dict-yijian',
+    chinese: '一件',
+    pinyin: 'yī jiàn',
+    hskLevel: 0,
+    radical: '',
+    indonesianDef: 'Satu buah; satu benda (diikuti kata benda).',
+    englishDef: 'One item; one thing (一 + measure word 件).',
+    grammarNotes: 'Number + measure word: 一 (one) + 件 (measure word for items, events, and clothing). In 一件衣服 (one piece of clothing), the noun 衣服 follows the measure word. This phrase alone is not a full SVO/SOV clause.',
+    dictionarySource: 'Curated learner glossary',
+    examples: [{ id: 'yijian-ex1', chinese: '我买了一件衣服。', pinyin: 'Wǒ mǎi le yī jiàn yīfu.', indonesian: 'Saya membeli satu potong pakaian.', english: 'I bought a piece of clothing.' }],
+  },
   // ── ACADEMIC DOCUMENT VOCABULARY (LEXIDOC THESIS PROPOSAL) ──
   '基于': {
     id: 'dict-jiyu',
@@ -1092,7 +1140,7 @@ export function getDictionaryEntry(chinese: string): WordInfo {
 
   // 2. First-character lookup
   const firstChar = clean.charAt(0);
-  const radical = CHARACTER_RADICALS_MAP[firstChar] || '部首 (Radical)';
+  const radical = CHARACTER_RADICALS_MAP[firstChar] || '';
   const pinyin = getAccuratePinyin(clean);
 
   // Dynamic clean fallback (NO MORE "Definition of X in Chinese CC-CEDICT database")
@@ -1100,11 +1148,12 @@ export function getDictionaryEntry(chinese: string): WordInfo {
     id: `dict-entry-${clean}`,
     chinese: clean,
     pinyin,
-    hskLevel: clean.length > 2 ? 4 : 3,
+    hskLevel: 0,
     radical,
     indonesianDef: `Kosakata Mandarin "${clean}".`,
     englishDef: `Chinese vocabulary item: "${clean}".`,
     grammarNotes: `Chinese character / term (${clean}). Standard radical: ${radical}.`,
+    dictionaryNote: 'No exact local headword is available. A component gloss may be shown when the OCR service can match the parts.',
     examples: [
       {
         id: `ex-gen-1`,

@@ -509,9 +509,15 @@ export const DocumentReader: React.FC<DocumentReaderProps> = ({
                 <div className="absolute inset-0 z-20 pointer-events-auto">
                   {selectedDoc.blocks.map((block) =>
                     block.tokens.filter((token) => token.bboxSource !== 'monkeyocr-layout').map((token) => {
+                      const lineContext = token.lineIndex === undefined
+                        ? ''
+                        : block.tokens
+                          .filter((lineToken) => lineToken.lineIndex === token.lineIndex)
+                          .map((lineToken) => lineToken.chinese)
+                          .join(' ');
                       const tokenWithContext = {
                         ...token,
-                        sourceSentence: token.sourceSentence || block.chineseText || token.chinese,
+                        sourceSentence: token.sourceSentence || lineContext || token.chinese,
                       };
                       const isHovered = hoveredTokenId === token.id;
                       const isActive = activeTokenId === token.id;

@@ -18,7 +18,7 @@ export class HanziVGService {
    * Get authentic radical for a character
    */
   public static getRadical(char: string): string {
-    return CHARACTER_RADICALS_MAP[char] || '部首 (Radical)';
+    return CHARACTER_RADICALS_MAP[char] || '';
   }
 
   /**
@@ -53,10 +53,10 @@ export class HanziVGService {
       if (res.ok) {
         const data = await res.json();
         if (data && Array.isArray(data.strokes) && data.strokes.length > 0) {
-          const radicalName = CHARACTER_RADICALS_MAP[cleanChar] || '部首 (Radical)';
+          const radicalName = CHARACTER_RADICALS_MAP[cleanChar];
           const strokeData: HanziStrokeData = {
             character: cleanChar,
-            radicals: [radicalName.charAt(0)],
+            radicals: radicalName ? [radicalName.charAt(0)] : [],
             strokes: data.strokes,
             medians: data.medians,
           };

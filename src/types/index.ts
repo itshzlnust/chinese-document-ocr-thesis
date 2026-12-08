@@ -31,6 +31,7 @@ export interface WordInfo {
   grammarNotes: string;
   examples: ExampleSentence[];
   dictionarySource?: string;
+  dictionaryNote?: string;
   strokeData?: HanziStrokeData;
   bbox?: BoundingBox;
 }

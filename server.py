@@ -381,6 +381,7 @@ _DICT: Dict[str, Dict] = {
 
 CC_CEDICT_PATH = APP_ROOT / "data" / "cedict_ts.u8.gz"
 _CC_CEDICT: Dict[str, List[Dict[str, str]]] = {}
+_CC_CEDICT_MAX_TERM_LENGTH = 1
 
 
 def _cedict_pinyin_to_tone(pinyin: str) -> str:
@@ -416,6 +417,7 @@ def _cedict_pinyin_to_tone(pinyin: str) -> str:
 
 
 def _load_cc_cedict() -> None:
+    global _CC_CEDICT_MAX_TERM_LENGTH
     if not CC_CEDICT_PATH.is_file():
         logger.warning(f"CC-CEDICT data not found: {CC_CEDICT_PATH}")
         return
@@ -443,6 +445,7 @@ def _load_cc_cedict() -> None:
                     if entry not in entries:
                         entries.append(entry)
                 loaded += 1
+        _CC_CEDICT_MAX_TERM_LENGTH = max(map(len, _CC_CEDICT), default=1)
         logger.info(f"Loaded {loaded} CC-CEDICT entries ({len(_CC_CEDICT)} headwords)")
     except (OSError, EOFError, UnicodeError) as exc:
         _CC_CEDICT.clear()
@@ -459,6 +462,64 @@ def _cc_cedict_entry(text: str) -> Optional[Dict[str, str]]:
             if definition not in definitions:
                 definitions.append(definition)
     return {"pinyin": entries[0]["pinyin"], "english": "; ".join(definitions)}
+
+
+def _cc_cedict_components(text: str) -> List[str]:
+    """Greedily split an unknown Hanzi phrase into the longest CC-CEDICT terms."""
+    if not text or not all(HANZI_RE.fullmatch(char) for char in text):
+        return []
+
+    components: List[str] = []
+    offset = 0
+    while offset < len(text):
+        limit = min(_CC_CEDICT_MAX_TERM_LENGTH, len(text) - offset)
+        match = next(
+            (
+                text[offset:offset + width]
+                for width in range(limit, 0, -1)
+                if text[offset:offset + width] in _CC_CEDICT
+            ),
+            None,
+        )
+        if match is None:
+            return []
+        components.append(match)
+        offset += len(match)
+
+    return components if len(components) > 1 else []
+
+
+def _cc_cedict_composition(text: str) -> Optional[Dict[str, Any]]:
+    """Create a clearly labeled approximate gloss when a whole phrase is absent."""
+    components = _cc_cedict_components(text)
+    if not components:
+        return None
+
+    component_entries = [_cc_cedict_entry(part) for part in components]
+    if any(entry is None for entry in component_entries):
+        return None
+
+    pinyin = " ".join(entry["pinyin"] for entry in component_entries if entry)
+    glosses: List[str] = []
+    for entry in component_entries:
+        if not entry:
+            continue
+        gloss = next(
+            (
+                definition
+                for definition in entry["english"].split("; ")
+                if definition and not definition.startswith(("CL:", "also pr."))
+            ),
+            entry["english"],
+        )
+        glosses.append(gloss)
+
+    return {
+        "pinyin": pinyin,
+        "english": " + ".join(glosses),
+        "components": components,
+        "note": "No exact phrase entry was found. This gloss is assembled from CC-CEDICT components; use the sentence context to confirm the meaning.",
+    }
 
 
 _load_cc_cedict()
@@ -650,7 +711,13 @@ def _paddle_regions_to_tokens(
 
     tokens: List[Dict] = []
     text_parts: List[str] = []
-    for _, line_regions in sorted(by_line.items()):
+    for line_index, line_regions in sorted(by_line.items()):
+        line_texts = [str(region["text"]).strip() for region in line_regions if str(region["text"]).strip()]
+        line_context = (
+            "".join(line_texts)
+            if line_texts and all(HANZI_RE.fullmatch(value) for value in line_texts)
+            else " ".join(line_texts)
+        )[:240]
         chinese_chars: List[Dict[str, Any]] = []
         latin_parts: List[Dict[str, Any]] = []
 
@@ -662,7 +729,14 @@ def _paddle_regions_to_tokens(
             x2 = max(box[2] for box in boxes)
             y2 = max(box[3] for box in boxes)
             bbox_pct = _pixel_to_pct(x1, y1, x2, y2, img_w, img_h)
-            tokens.append(_make_token(text, bbox_pct, "paddle-ocr", "paddleocr"))
+            tokens.append(_make_token(
+                text,
+                bbox_pct,
+                "paddle-ocr",
+                "paddleocr",
+                source_sentence=line_context or None,
+                line_index=line_index,
+            ))
             text_parts.append(text)
 
         def flush_chinese():
@@ -719,10 +793,13 @@ def _make_token(
     bbox_pct: Dict[str, float],
     label: str = "text",
     box_source: str = "unknown",
+    source_sentence: Optional[str] = None,
+    line_index: Optional[int] = None,
 ) -> Dict:
     """Build a frontend token from recognized text and its measured box."""
     tok_id = f"tok-{uuid.uuid4().hex[:8]}"
     has_zh = bool(HANZI_RE.search(text))
+    context_fields = {"sourceSentence": source_sentence, "lineIndex": line_index}
 
     if has_zh and text in _DICT:
         d = _DICT[text]
@@ -734,13 +811,14 @@ def _make_token(
             "radical": d["radical"],
             "indonesianDef": d["id"],
             "englishDef": d["en"],
-            "grammarNotes": f"Terdeteksi sebagai '{label}'.",
+            "grammarNotes": "",
             "examples": [{"id": "ex-1", "chinese": f"这是{text}的例子。",
                            "pinyin": f"Zhè shì {d['pinyin']} de lìzi.",
                            "indonesian": f"Ini adalah contoh penggunaan '{text}'."}],
             "bbox": bbox_pct,
             "label": label,
             "bboxSource": box_source,
+            **context_fields,
         }
 
     if has_zh:
@@ -754,12 +832,33 @@ def _make_token(
                 "radical": "",
                 "indonesianDef": "",
                 "englishDef": cedict["english"],
-                "grammarNotes": "CC-CEDICT entry.",
+                "grammarNotes": "",
                 "examples": [],
                 "dictionarySource": "CC-CEDICT",
                 "bbox": bbox_pct,
                 "label": label,
                 "bboxSource": box_source,
+                **context_fields,
+            }
+
+        composed = _cc_cedict_composition(text)
+        if composed:
+            return {
+                "id": tok_id,
+                "chinese": text,
+                "pinyin": composed["pinyin"],
+                "hskLevel": 0,
+                "radical": "",
+                "indonesianDef": "",
+                "englishDef": composed["english"],
+                "grammarNotes": "",
+                "examples": [],
+                "dictionarySource": "CC-CEDICT components",
+                "dictionaryNote": composed["note"],
+                "bbox": bbox_pct,
+                "label": label,
+                "bboxSource": box_source,
+                **context_fields,
             }
 
     if has_zh:
@@ -767,15 +866,17 @@ def _make_token(
             "id": tok_id,
             "chinese": text,
             "pinyin": "(OCR output)",
-            "hskLevel": 3,
-            "radical": "— OCR",
-            "indonesianDef": f"Karakter Mandarin terdeteksi: \"{text}\"",
-            "englishDef": f"Chinese text detected: \"{text}\"",
-            "grammarNotes": f"Label: {label} | Posisi: ({bbox_pct['x']}%, {bbox_pct['y']}%)",
+            "hskLevel": 0,
+            "radical": "",
+            "indonesianDef": "",
+            "englishDef": "",
+            "grammarNotes": "",
+            "dictionaryNote": "No full CC-CEDICT phrase or complete component breakdown was found for this OCR term.",
             "examples": [],
             "bbox": bbox_pct,
             "label": label,
             "bboxSource": box_source,
+            **context_fields,
         }
 
     # Teks Latin/Inggris
@@ -792,6 +893,7 @@ def _make_token(
         "bbox": bbox_pct,
         "label": label,
         "bboxSource": box_source,
+        **context_fields,
     }
 
 

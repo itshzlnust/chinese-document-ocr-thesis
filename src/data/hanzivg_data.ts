@@ -542,7 +542,14 @@ export const CHARACTER_RADICALS_MAP: Record<string, string> = {
   '助': '力 (Power / Help)',
   '辅': '车 (Cart / Assist)',
   '发': '癶 (Tent / Emit)',
+  '人': '人 (Person)',
   '数': '攵 (Strike / Count)',
+  '础': '石 (Stone)',
+  '训': '讠 (Speech)',
+  '练': '纟 (Silk / Thread)',
+  '展': '尸 (Corpse / Body)',
+  '示': '示 (Spirit / Show)',
+  '件': '亻 (Person)',
   '化': '匕 (Spoon / Transform)',
   '术': '木 (Wood / Art)',
   '献': '犬 (Dog / Offer)',
@@ -601,21 +608,11 @@ export function getHanziVGStrokes(char: string): HanziStrokeData {
     return HANZI_VG_DATA[char];
   }
 
-  // Look up genuine radical for this character
-  const radicalName = CHARACTER_RADICALS_MAP[char] || '部首 (Radical)';
-  const radicalChar = radicalName.charAt(0);
-
-  // Return a balanced stroke framework tailored for this character
+  // Do not invent stroke paths when authentic vectors are unavailable.
+  const radicalName = CHARACTER_RADICALS_MAP[char];
   return {
     character: char,
-    radicals: [radicalChar],
-    strokes: [
-      "M 250,200 L 750,200", // Top horizontal bar
-      "M 500,180 L 500,520", // Center vertical stem
-      "M 220,520 L 800,520 L 780,860 C 760,920 680,940 580,880", // Enclosure hook
-      "M 320,680 L 680,680", // Inner cross bar
-      "M 350,300 C 450,420 550,620 250,850", // Left stroke sweep
-      "M 650,340 C 720,440 780,600 860,820"  // Right stroke sweep
-    ]
+    radicals: radicalName ? [radicalName.charAt(0)] : [],
+    strokes: [],
   };
 }

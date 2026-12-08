@@ -66,23 +66,40 @@ export const App: React.FC = () => {
     let resolvedToken = token;
     if (isChinese) {
       const freshDict = getDictionaryEntry(token.chinese);
-      const hasCcedictEntry = token.dictionarySource === 'CC-CEDICT';
+      const hasExactCcedictEntry = token.dictionarySource === 'CC-CEDICT';
+      const hasCcedictReading = token.dictionarySource?.startsWith('CC-CEDICT') ?? false;
+      const hasCuratedEntry = Object.prototype.hasOwnProperty.call(DICTIONARY_DATABASE, token.chinese);
+      const hanziCount = Array.from(token.chinese).filter((char) => /[\u4e00-\u9fa5]/.test(char)).length;
       const tokenGrammar = token.grammarNotes?.trim();
       const dictionaryGrammar = freshDict.grammarNotes?.trim();
       const tokenHasSpecificGrammar =
-        !!tokenGrammar && !tokenGrammar.startsWith('Chinese character / term (');
+        !!tokenGrammar &&
+        tokenGrammar !== 'CC-CEDICT entry.' &&
+        !tokenGrammar.startsWith('Chinese character / term (') &&
+        !tokenGrammar.startsWith('Terdeteksi sebagai ') &&
+        !tokenGrammar.startsWith('Label:');
       const dictionaryHasSpecificGrammar =
         !!dictionaryGrammar && !dictionaryGrammar.startsWith('Chinese character / term (');
       resolvedToken = {
         ...freshDict,
         ...token,
-        pinyin: hasCcedictEntry ? token.pinyin : freshDict.pinyin || token.pinyin,
-        radical: freshDict.radical || token.radical,
-        englishDef: hasCcedictEntry
+        hskLevel: token.hskLevel > 0 ? token.hskLevel : freshDict.hskLevel,
+        pinyin: hasCcedictReading ? token.pinyin : freshDict.pinyin || token.pinyin,
+        radical: hanziCount === 1 ? freshDict.radical || token.radical : '',
+        indonesianDef: token.indonesianDef || freshDict.indonesianDef,
+        englishDef: hasExactCcedictEntry
           ? token.englishDef
+          : hasCuratedEntry
+            ? freshDict.englishDef
           : freshDict.englishDef && !freshDict.englishDef.startsWith('Chinese vocabulary item:')
           ? freshDict.englishDef
           : token.englishDef || freshDict.englishDef,
+        dictionarySource: hasExactCcedictEntry
+          ? token.dictionarySource
+          : hasCuratedEntry
+            ? freshDict.dictionarySource || token.dictionarySource
+            : token.dictionarySource || freshDict.dictionarySource,
+        dictionaryNote: hasCuratedEntry ? freshDict.dictionaryNote : token.dictionaryNote || freshDict.dictionaryNote,
         grammarNotes: tokenHasSpecificGrammar
           ? tokenGrammar!
           : dictionaryHasSpecificGrammar

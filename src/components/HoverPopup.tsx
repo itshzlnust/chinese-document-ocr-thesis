@@ -72,7 +72,8 @@ export const HoverPopup: React.FC<HoverPopupProps> = ({
     !token.pinyin ||
     /^\(OCR output\)$/i.test(token.pinyin) ||
     token.pinyin === 'zì' ||
-    token.pinyin === 'zì zì';
+    token.pinyin === 'zì zì' ||
+    /^[\u4e00-\u9fff\s]+$/.test(token.pinyin);
   const displayPinyin = isPlaceholderPinyin ? getAccuratePinyin(token.chinese) : token.pinyin;
 
   // HanziVG stroke data with real stroke paths
@@ -96,10 +97,7 @@ export const HoverPopup: React.FC<HoverPopupProps> = ({
   }, [activeChar]);
 
   // Compute radical
-  const displayRadical =
-    token.radical && !token.radical.includes('Manusia / Human')
-      ? token.radical
-      : HanziVGService.getRadical(activeChar);
+  const displayRadical = HanziVGService.getRadical(activeChar);
 
   // Keep the popup within narrow browser windows.
   const idealPopupWidth = isChineseToken ? 420 : computeLatinPopupWidth(token.chinese);
@@ -111,9 +109,13 @@ export const HoverPopup: React.FC<HoverPopupProps> = ({
   const translationTarget = translationDirection === 'zh-en' ? 'English' : 'Chinese';
   const grammarNotes = token.grammarNotes?.trim() || '';
   const displayGrammarNotes =
-    grammarNotes && !grammarNotes.startsWith('Chinese character / term (')
+    grammarNotes &&
+    grammarNotes !== 'CC-CEDICT entry.' &&
+    !grammarNotes.startsWith('Chinese character / term (') &&
+    !grammarNotes.startsWith('Terdeteksi sebagai ') &&
+    !grammarNotes.startsWith('Label:')
       ? grammarNotes
-      : 'No curated grammar note is available for this term yet. Check the examples and sentence context below.';
+      : 'A word-level grammar note is not available for this term yet. Mandarin clauses commonly use Subject + Verb + Object (SVO); the role of this word depends on its sentence context.';
   const plecoLookupUrl =
     'plecoapi://x-callback-url/df?hw=' +
     encodeURIComponent(token.chinese) +
@@ -142,7 +144,7 @@ export const HoverPopup: React.FC<HoverPopupProps> = ({
 
     setActiveDef(
       isChineseToken && isGeneric
-        ? 'No matching entry in the local dictionary. Use Translate to request a machine translation.'
+        ? 'No complete local entry is available for this phrase. Try the component gloss or request a translation.'
         : rawDef
     );
   }, [token.id, token.chinese, token.englishDef, isChineseToken]);
@@ -368,17 +370,26 @@ export const HoverPopup: React.FC<HoverPopupProps> = ({
                 </button>
               </div>
 
-              <div className="space-y-0.5 min-w-0">
-                <div className="flex items-center gap-2">
-                  <h2 className="text-sm font-bold text-rose-300 font-mono tracking-wide leading-none truncate">
+              <div className="space-y-1 min-w-0 flex-1">
+                <span className="block text-[9px] font-semibold uppercase tracking-[0.16em] text-rose-400">
+                  Pinyin
+                </span>
+                <div className="flex items-center gap-2 min-w-0">
+                  <h2 className="text-base font-bold text-rose-200 font-mono tracking-wide leading-tight break-words">
                     {displayPinyin}
                   </h2>
-                  <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 rounded-full">
-                    HSK {token.hskLevel}
-                  </span>
+                  {token.hskLevel > 0 && (
+                    <span className="shrink-0 px-1.5 py-0.5 text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 rounded-full">
+                      HSK {token.hskLevel}
+                    </span>
+                  )}
                 </div>
                 <p className="text-[11px] text-slate-400 truncate">
-                  Radical: <span className="text-slate-200 font-medium">{displayRadical}</span>
+                  {hanziChars.length > 1
+                    ? `${hanziChars.length} characters · choose HanziVG for stroke details`
+                    : displayRadical
+                      ? <>Radical: <span className="text-slate-200 font-medium">{displayRadical}</span></>
+                      : 'Pronunciation and meaning'}
                 </p>
               </div>
             </div>
@@ -398,7 +409,7 @@ export const HoverPopup: React.FC<HoverPopupProps> = ({
                     onToggleFlashcard({
                       ...token,
                       pinyin: displayPinyin,
-                      radical: displayRadical,
+                      radical: hanziChars.length === 1 ? displayRadical : '',
                       englishDef: translationResponse?.translated || activeDef,
                       sourceSentence: token.sourceSentence || token.chinese,
                     });
@@ -530,13 +541,17 @@ export const HoverPopup: React.FC<HoverPopupProps> = ({
                 <div
                   className="p-3 rounded-xl space-y-1 bg-slate-900/80 border border-slate-800"
                 >
-                  <span className="text-[9px] font-semibold text-rose-400 uppercase tracking-wider flex items-center justify-between">
-                    <span>English Definition ({token.dictionarySource || 'Local dictionary'})</span>
-                    <span className="text-slate-500 font-mono text-[10px]">{displayPinyin}</span>
+                  <span className="text-[9px] font-semibold text-rose-400 uppercase tracking-wider">
+                    English Definition ({token.dictionarySource || 'Local dictionary'})
                   </span>
                   <p className="text-sm font-semibold text-slate-100 leading-relaxed break-words">
                     {activeDef}
                   </p>
+                  {token.dictionaryNote && (
+                    <p className="pt-1 text-[11px] leading-relaxed text-amber-200/80">
+                      {token.dictionaryNote}
+                    </p>
+                  )}
                 </div>
 
                 {/* Indonesian Definition (if present and clean) */}
@@ -572,6 +587,9 @@ export const HoverPopup: React.FC<HoverPopupProps> = ({
                         }`}
                       >
                         <span>{ch}</span>
+                        <span className="text-[10px] font-medium font-mono text-amber-300">
+                          {getAccuratePinyin(ch)}
+                        </span>
                         <span className={`text-[10px] font-mono ${
                           i === charIndex ? 'text-rose-400' : 'text-slate-500'
                         }`}>({i + 1}/{hanziChars.length})</span>
@@ -586,12 +604,21 @@ export const HoverPopup: React.FC<HoverPopupProps> = ({
                     <span className="text-xl font-bold font-chinese text-slate-100 leading-none">
                       {activeChar}
                     </span>
-                    <span className="text-slate-300 font-mono text-[11px]">
-                      {strokeData.strokes.length} strokes · Radical: {HanziVGService.getRadical(activeChar)}
-                    </span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold font-mono text-rose-200">
+                        {getAccuratePinyin(activeChar)}
+                      </p>
+                      <p className="text-[10px] text-slate-400">
+                        {strokeData.strokes.length > 0
+                          ? `${strokeData.strokes.length} strokes`
+                          : 'Stroke order unavailable offline'}
+                        {displayRadical && <> · Radical: {displayRadical}</>}
+                      </p>
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-1">
+                  {strokeData.strokes.length > 0 ? (
+                    <div className="flex items-center gap-1">
                     <button
                       onClick={handleReplayStrokes}
                       className="px-2 py-1 rounded-lg flex items-center gap-1 text-slate-200 bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-xs transition-colors"
@@ -608,9 +635,10 @@ export const HoverPopup: React.FC<HoverPopupProps> = ({
                           : 'bg-slate-800/80 text-slate-400 border-slate-700 hover:text-slate-200'
                       }`}
                     >
-                      # No.
+                      {showNumbers ? 'Hide numbers' : 'Show numbers'}
                     </button>
                   </div>
+                  ) : null}
                 </div>
 
                 {/* Stroke canvas (Tianzige Grid + Exact HanziVG Stroke Vectors) */}
@@ -618,6 +646,14 @@ export const HoverPopup: React.FC<HoverPopupProps> = ({
                   className="relative w-full rounded-xl overflow-hidden bg-slate-950/90 border border-slate-800"
                   style={{ height: '160px' }}
                 >
+                  {strokeData.strokes.length === 0 ? (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-5 text-center">
+                      <span className="text-4xl font-bold font-chinese text-slate-500">{activeChar}</span>
+                      <p className="text-xs text-slate-400 leading-relaxed">
+                        Authentic stroke vectors are not bundled for this character. Connect to the internet to load its HanziWriter data.
+                      </p>
+                    </div>
+                  ) : <>
                   {/* Tianzige grid */}
                   <svg
                     className="absolute inset-0 w-full h-full"
@@ -725,6 +761,7 @@ export const HoverPopup: React.FC<HoverPopupProps> = ({
                       </div>
                     </>
                   )}
+                  </>}
                 </div>
               </div>
             )}
@@ -736,32 +773,48 @@ export const HoverPopup: React.FC<HoverPopupProps> = ({
                   className="p-3 rounded-xl space-y-1.5 bg-slate-900/80 border border-slate-800"
                 >
                   <span className="text-[9px] font-semibold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
-                    <FileText className="w-3 h-3" /> Grammar & Syntactic Usage Notes
+                    <FileText className="w-3 h-3" /> Word Usage
                   </span>
                   <p className="text-xs text-slate-200 leading-relaxed">
                     {displayGrammarNotes}
                   </p>
                 </div>
+                <div className="p-3 rounded-xl space-y-2 bg-slate-900/80 border border-slate-800">
+                  <span className="text-[9px] font-semibold text-sky-300 uppercase tracking-wider">
+                    Common Mandarin order · SVO
+                  </span>
+                  <div className="grid grid-cols-3 gap-1.5 text-center">
+                    {[
+                      { label: 'Subject', hanzi: '主语' },
+                      { label: 'Verb', hanzi: '谓语' },
+                      { label: 'Object', hanzi: '宾语' },
+                    ].map((part) => (
+                      <div key={part.label} className="rounded-lg border border-sky-500/20 bg-sky-950/30 px-1 py-1.5">
+                        <span className="block text-[10px] text-slate-300">{part.label}</span>
+                        <span className="block text-sm font-chinese text-sky-200">{part.hanzi}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    Example: <span className="font-chinese text-slate-100">学生展示图表</span> —
+                    {' '}学生 = subject, 展示 = verb, 图表 = object.
+                  </p>
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    Mandarin is usually SVO, not SOV. The 把 construction moves the object before the verb:
+                    {' '}<span className="font-chinese text-slate-300">我把书放在桌上</span> (I put the book on the table).
+                    A word’s role still depends on its sentence.
+                  </p>
+                </div>
                 {token.sourceSentence && token.sourceSentence !== token.chinese && (
                   <div className="p-2.5 rounded-xl space-y-1 bg-slate-900/50 border border-slate-800/60">
                     <span className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider">
-                      Source sentence
+                      OCR line context
                     </span>
                     <p className="text-xs text-slate-300 leading-relaxed font-chinese">
                       {token.sourceSentence}
                     </p>
                   </div>
                 )}
-                <div
-                  className="p-2.5 rounded-xl space-y-1 bg-slate-900/50 border border-slate-800/60"
-                >
-                  <span className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider">
-                    Radical & Character Morphology
-                  </span>
-                  <p className="text-xs text-slate-300">
-                    Component: <span className="font-semibold text-rose-300">{displayRadical}</span>
-                  </p>
-                </div>
               </div>
             )}
 
